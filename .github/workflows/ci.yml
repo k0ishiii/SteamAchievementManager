@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build-and-test:
+    name: Build & Test (Release, x86)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # The whole solution is x86 (steamclient.dll is a 32-bit module), and SAM.Tests loads the
+      # two shells, so the test host is a 32-bit process and needs a 32-bit runtime. The SDK
+      # above is x64 only. Without this the test step fails on a missing hostfxr.dll -- an error
+      # that looks nothing like a test failure -- and until now the job depended on the runner
+      # image happening to ship an x86 runtime rather than asking for one.
+      - name: Set up the x86 .NET runtime for the test host
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+          architecture: x86
+
+      - name: Restore dependencies
+        run: dotnet restore SAM.sln
+
+      # The solution only declares an x86 platform (steamclient.dll is a 32-bit native
+      # module), so Platform=x86 is spelled out explicitly rather than left to inference.
+      - name: Build
+        run: dotnet build SAM.sln --configuration Release --no-restore /p:Platform=x86
+
+      - name: Test
+        run: dotnet test SAM.sln --configuration Release --no-build --verbosity normal

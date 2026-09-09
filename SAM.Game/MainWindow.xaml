@@ -41,6 +41,15 @@
                             <DataTrigger Binding="{Binding IsModified}" Value="True">
                                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Warning}" />
                             </DataTrigger>
+                            <!--
+                                Last, and background only. The border is where a card says what
+                                it is (unlocked, or edited and not yet stored), so hover must not
+                                speak over it; lifting only the fill leaves that reading intact
+                                while still telling the pointer it has found a target.
+                            -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{StaticResource Brush.Bg.Overlay}" />
+                            </Trigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
@@ -411,6 +420,7 @@
 
                             <Grid Grid.Column="0" MinWidth="210">
                                 <TextBox x:Name="_SearchBox"
+                                         AutomationProperties.Name="Search achievements and statistics"
                                          Padding="28,0,8,0"
                                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
                                 <Path Style="{StaticResource Icon.Stroked}"
@@ -528,6 +538,7 @@
                              Style="{StaticResource ListBox.Plain}"
                              Padding="9"
                              ItemsSource="{Binding Achievements}"
+                             AutomationProperties.Name="Achievements"
                              ItemTemplate="{StaticResource AchievementCardTemplate}"
                              ItemContainerStyle="{StaticResource ListBoxItem.Row}"
                              ScrollViewer.CanContentScroll="True"
@@ -583,6 +594,7 @@
                              Style="{StaticResource ListBox.Plain}"
                              Padding="14,10"
                              ItemsSource="{Binding Statistics}"
+                             AutomationProperties.Name="Statistics"
                              ItemTemplate="{StaticResource StatisticRowTemplate}"
                              ItemContainerStyle="{StaticResource ListBoxItem.Row}"
                              KeyboardNavigation.DirectionalNavigation="Contained" />

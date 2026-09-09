@@ -61,7 +61,7 @@ body:
     attributes:
       label: SAM Version
       description: Shown in the title bar, or the version of the release you downloaded.
-      placeholder: "7.1.2"
+      placeholder: "8.0.0"
     validations:
       required: true
 

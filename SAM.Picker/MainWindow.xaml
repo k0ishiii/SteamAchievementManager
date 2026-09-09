@@ -85,16 +85,52 @@
                                 BorderThickness="2"
                                 CornerRadius="7"
                                 SnapsToDevicePixels="True">
-                            <ContentPresenter />
+                            <Grid>
+                                <!--
+                                    Hover fades, selection does not, and selection is drawn over
+                                    hover so a card that is both reads as picked rather than as
+                                    merely pointed at. Scrolling a large library sweeps the
+                                    pointer across many cards, and a fade keeps that from
+                                    flickering; choosing one should feel immediate.
+                                -->
+                                <Border x:Name="Hover"
+                                        Background="{StaticResource Brush.Bg.Surface}"
+                                        CornerRadius="5"
+                                        Opacity="0"
+                                        IsHitTestVisible="False" />
+                                <Border x:Name="Selected"
+                                        Background="{StaticResource Brush.Accent.Dim}"
+                                        CornerRadius="5"
+                                        Opacity="0"
+                                        IsHitTestVisible="False" />
+                                <ContentPresenter />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Border.Strong}" />
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Bg.Surface}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="1" Duration="{StaticResource Duration.Hover.In}" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover"
+                                                             Storyboard.TargetProperty="Opacity"
+                                                             To="0" Duration="{StaticResource Duration.Hover.Out}" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
-                                <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Accent.Dim}" />
+                                <Setter TargetName="Selected" Property="Opacity" Value="1" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Accent.Hover}" />
@@ -184,6 +220,7 @@
                 <!-- search -->
                 <Grid Grid.Column="0" MinWidth="210">
                     <TextBox x:Name="_SearchBox"
+                             AutomationProperties.Name="Search games"
                              Padding="28,0,8,0"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
                     <Path Style="{StaticResource Icon.Stroked}"
@@ -239,6 +276,7 @@
                 <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
                     <Grid Width="94">
                         <TextBox x:Name="_AddGameBox"
+                                 AutomationProperties.Name="App ID to show"
                                  ToolTip="Show a single app by id"
                                  KeyDown="OnAddGameKeyDown" />
                         <TextBlock Style="{StaticResource Text.Caption}"
@@ -275,6 +313,7 @@
 
         <Grid Grid.Row="4">
             <ListBox x:Name="_GameList"
+                     AutomationProperties.Name="Games"
                      Background="Transparent"
                      BorderThickness="0"
                      Padding="8"

@@ -28,7 +28,7 @@ configuration:
 
 # dotnet_csproj patching is deliberately absent. It used to rewrite the version in every
 # csproj to this file's own '7.0.{build}', so released binaries were stamped 7.0.x while the
-# repository declared 7.2.4 -- the build quietly disagreed with its own source. Version now
+# repository declared a newer one -- the build quietly disagreed with its own source. Version now
 # comes from Directory.Build.props and nothing overrides it.
 
 # No test step here on purpose. The suite is gated by .github/workflows/ci.yml, which runs on

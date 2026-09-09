@@ -88,6 +88,16 @@
     <SolidColorBrush x:Key="Brush.Rarity" Color="{StaticResource Color.Rarity}" />
     <SolidColorBrush x:Key="Brush.Rarity.Dim" Color="{StaticResource Color.Rarity.Dim}" />
 
+    <!--
+        Motion. Deliberately short: long enough that a state change reads as a change rather
+        than a jump, short enough that it never sits between the user and the next click.
+        Leaving is quicker than arriving, which is what makes a pointer sweeping across a
+        toolbar feel like it is tracking rather than trailing.
+    -->
+    <Duration x:Key="Duration.Hover.In">0:0:0.12</Duration>
+    <Duration x:Key="Duration.Hover.Out">0:0:0.09</Duration>
+    <Duration x:Key="Duration.Selection">0:0:0.10</Duration>
+
     <!-- Metrics -->
     <CornerRadius x:Key="Radius.Small">3</CornerRadius>
     <CornerRadius x:Key="Radius.Medium">6</CornerRadius>

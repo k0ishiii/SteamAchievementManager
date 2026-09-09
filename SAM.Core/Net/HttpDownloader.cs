@@ -43,16 +43,17 @@ namespace SAM.Core.Net
         private const int _MaximumConnectionsPerServer = 16;
 
         /// <summary>
-        /// Derived from the assembly rather than written out again. The literal it replaces said
-        /// 7.0 while the project was shipping 7.2.4, because a hand-copied version only stays
-        /// right until someone forgets it; taking it from the build means it cannot drift.
+        /// Derived from the assembly rather than written out again. The literal it replaces had
+        /// fallen a whole major version behind what the project was shipping, because a
+        /// hand-copied version only stays right until someone forgets it; taking it from the
+        /// build means it cannot drift.
         /// </summary>
         private static readonly string _UserAgent = "SteamAchievementManager/" + GetProductVersion();
 
         private static string GetProductVersion()
         {
             var version = typeof(HttpDownloader).Assembly.GetName().Version;
-            return version == null ? "7" : _($"{version.Major}.{version.Minor}");
+            return version == null ? "unknown" : _($"{version.Major}.{version.Minor}");
         }
 
         private static readonly TimeSpan _RequestTimeout = TimeSpan.FromSeconds(30);

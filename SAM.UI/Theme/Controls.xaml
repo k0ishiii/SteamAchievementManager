@@ -96,29 +96,72 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ButtonBase}">
+                    <!--
+                        Hover, press and keyboard focus are three separate layers rather than
+                        three ways of repainting one background. That keeps them independent:
+                        hover can fade while press stays instant (a click should feel like it
+                        landed, not like it faded in), and focus can read differently from the
+                        pointer merely passing over, which matters when the two look alike.
+                    -->
                     <Border x:Name="Root"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource Radius.Medium}"
                             SnapsToDevicePixels="True">
-                        <ContentPresenter x:Name="Content"
-                                          Margin="{TemplateBinding Padding}"
-                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          RecognizesAccessKey="True"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Grid>
+                            <Border x:Name="Hover"
+                                    Background="{StaticResource Brush.Bg.Overlay}"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <Border x:Name="Press"
+                                    Background="{StaticResource Brush.Accent.Dim}"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <Border x:Name="FocusRing"
+                                    BorderBrush="{StaticResource Brush.Accent}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <ContentPresenter x:Name="Content"
+                                              Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Bg.Overlay}" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Border.Strong}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="{StaticResource Duration.Hover.In}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="{StaticResource Duration.Hover.Out}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Accent.Dim}" />
+                            <Setter TargetName="Press" Property="Opacity" Value="1" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -147,19 +190,61 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource Radius.Medium}"
                             SnapsToDevicePixels="True">
-                        <ContentPresenter Margin="{TemplateBinding Padding}"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          RecognizesAccessKey="True"
-                                          TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Grid>
+                            <Border x:Name="Hover"
+                                    Background="{StaticResource Brush.Accent.Hover}"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <Border x:Name="Press"
+                                    Background="{StaticResource Brush.Accent.Pressed}"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <!-- Drawn in the on-accent colour: an accent ring on an accent fill
+                                 would be invisible, which is the one place a focus ring must
+                                 never be. -->
+                            <Border x:Name="FocusRing"
+                                    BorderBrush="{StaticResource Brush.Text.OnAccent}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource Radius.Medium}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False"
+                                    Margin="2" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Accent.Hover}" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource Brush.Accent.Hover}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="{StaticResource Duration.Hover.In}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Hover"
+                                                         Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="{StaticResource Duration.Hover.Out}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource Brush.Accent.Pressed}" />
+                            <Setter TargetName="Press" Property="Opacity" Value="1" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Root" Property="Opacity" Value="0.35" />
@@ -782,6 +867,22 @@
         <Style.Triggers>
             <Trigger Property="IsOpen" Value="True">
                 <Setter Property="Visibility" Value="Visible" />
+                <!--
+                    Faded in, not snapped in. A banner arrives in response to something the
+                    user just did, often while they are still looking elsewhere on the window;
+                    a brief fade draws the eye to it without the jolt of a panel appearing
+                    fully formed. Dismissal stays immediate: once it has been read and closed,
+                    lingering would only be in the way.
+                -->
+                <Trigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1"
+                                             Duration="{StaticResource Duration.Selection}" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.EnterActions>
             </Trigger>
             <Trigger Property="Severity" Value="Success">
                 <Setter Property="BorderBrush" Value="{StaticResource Brush.Success}" />

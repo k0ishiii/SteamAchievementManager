@@ -309,5 +309,101 @@ namespace SAM.Tests
             Assert.Equal("76561197960287930", library.ActiveAccountDisplayName);
         }
 
+
+        [Fact]
+        public async Task AnEmptyListCausedByTheSearchSaysSoRatherThanClaimingNoGamesWereFound()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            steam.Add(20, "alpha game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal"), new GameListEntry(20, "normal") });
+            await library.LoadAsync();
+
+            library.SearchText = "nothing like this exists";
+
+            Assert.Equal(0, library.DisplayedCount);
+            Assert.Equal("Nothing matches", library.EmptyTitle);
+            Assert.Contains("nothing like this exists", library.EmptyDetail);
+            Assert.Contains("Esc", library.EmptyDetail);
+
+            library.Shutdown();
+        }
+
+        [Fact]
+        public async Task AnEmptyListCausedByTheCategoryFiltersPointsAtTheCategories()
+        {
+            // Demos, mods and junk are all off by default, so a library of nothing but demos
+            // shows nothing at all. Telling that user to change their search would be wrong --
+            // there is no search, and the games are right there behind a category toggle.
+            FakeLibrary steam = new();
+            steam.Add(30, "Some Demo");
+            steam.Add(31, "Another Demo");
+            var library = Build(steam, new[] { new GameListEntry(30, "demo"), new GameListEntry(31, "demo") });
+            await library.LoadAsync();
+
+            Assert.Equal(2, library.TotalCount);
+            Assert.Equal(0, library.DisplayedCount);
+            Assert.Equal("Nothing matches", library.EmptyTitle);
+            Assert.Contains("category", library.EmptyDetail);
+            Assert.Contains("2", library.EmptyDetail);
+
+            // And turning the category on is in fact what fixes it.
+            library.ShowDemos = true;
+            Assert.Equal(2, library.DisplayedCount);
+
+            library.Shutdown();
+        }
+
+        [Fact]
+        public async Task ASearchThatOnlyMatchesHiddenCategoriesNamesBothHalvesOfTheProblem()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Portal");
+            steam.Add(30, "Portal Demo");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal"), new GameListEntry(30, "demo") });
+            await library.LoadAsync();
+
+            library.SearchText = "Demo";
+
+            Assert.Equal(0, library.DisplayedCount);
+            Assert.Contains("Demo", library.EmptyDetail);
+            Assert.Contains("category", library.EmptyDetail);
+
+            library.Shutdown();
+        }
+
+        [Fact]
+        public async Task ALibraryThatCameBackEmptyIsNotBlamedOnASearch()
+        {
+            FakeLibrary steam = new();
+            var library = Build(steam, Array.Empty<GameListEntry>());
+            await library.LoadAsync();
+
+            Assert.Equal(0, library.TotalCount);
+            Assert.Equal("No games found", library.EmptyTitle);
+            Assert.DoesNotContain("search", library.EmptyDetail, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Refresh", library.EmptyDetail);
+
+            library.Shutdown();
+        }
+
+        [Fact]
+        public async Task TheEmptyStateIsReReadWheneverTheFilterChanges()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal") });
+            await library.LoadAsync();
+
+            List<string> raised = new();
+            library.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+            library.SearchText = "no match at all";
+
+            Assert.Contains(nameof(library.EmptyTitle), raised);
+            Assert.Contains(nameof(library.EmptyDetail), raised);
+
+            library.Shutdown();
+        }
     }
 }

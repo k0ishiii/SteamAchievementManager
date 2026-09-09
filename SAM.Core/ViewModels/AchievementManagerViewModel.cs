@@ -71,7 +71,7 @@ namespace SAM.Core.ViewModels
         private string _SearchText = "";
         private AchievementFilter _Filter = AchievementFilter.All;
         private AchievementSortOrder _SortOrder = AchievementSortOrder.Default;
-        private string _Status = "Retrieving stat information...";
+        private string _Status = "Retrieving stat information\u2026";
         private bool _IsBusy = true;
         private bool _AllowStatEditing;
         private bool _IsSteamConnected = true;
@@ -408,6 +408,9 @@ namespace SAM.Core.ViewModels
         {
             this.Raise(nameof(this.IsBusy));
             this.RaiseCommandStates();
+
+            // An empty list means nothing until the load that would have filled it is over.
+            this.RaiseEmptyState();
         }
 
         public int UnlockedCount => this._AllAchievements.Count(a => a.IsUnlocked);
@@ -437,6 +440,104 @@ namespace SAM.Core.ViewModels
         public bool IsModified => this.ModifiedAchievementCount > 0 || this.ModifiedStatisticCount > 0;
 
         public bool HasValidationErrors => this._AllStatistics.Any(s => s.HasError);
+
+        /// <summary>
+        /// True while the achievement list has nothing in it and nothing is on its way. A load
+        /// in flight is deliberately excluded: an empty list mid-load is not a result yet, and
+        /// saying "no achievements" before Steam has answered would be wrong every time.
+        /// </summary>
+        public bool IsAchievementListEmpty => this.IsBusy == false && this.Achievements.Count == 0;
+
+        /// <summary>Twin of <see cref="IsAchievementListEmpty"/> for the statistics list.</summary>
+        public bool IsStatisticListEmpty => this.IsBusy == false && this.Statistics.Count == 0;
+
+        /// <summary>
+        /// True while the first load for this app is still running. Deliberately keyed on the
+        /// master list rather than the filtered one: a queued store also raises
+        /// <see cref="IsBusy"/>, and a search typed during one must still read as a search that
+        /// matched nothing rather than turning back into a spinner.
+        /// </summary>
+        public bool IsAchievementListLoading => this.IsBusy == true && this._AllAchievements.Count == 0;
+
+        /// <summary>Twin of <see cref="IsAchievementListLoading"/> for the statistics list.</summary>
+        public bool IsStatisticListLoading => this.IsBusy == true && this._AllStatistics.Count == 0;
+
+        /// <summary>
+        /// Headline for an empty achievement list. There are two entirely different reasons a
+        /// list can be empty, and telling the user the wrong one sends them looking for a
+        /// problem that is not there.
+        /// </summary>
+        public string AchievementsEmptyTitle => this._AllAchievements.Count == 0
+            ? "This game has no achievements"
+            : "No achievements match";
+
+        /// <summary>What to actually do about it, naming the control that would fix it.</summary>
+        public string AchievementsEmptyDetail
+        {
+            get
+            {
+                if (this._AllAchievements.Count == 0)
+                {
+                    return "Steam lists none for this app, so there is nothing here to unlock or lock.";
+                }
+
+                var hasSearch = string.IsNullOrWhiteSpace(this._SearchText) == false;
+                var hasFilter = this._Filter != AchievementFilter.All;
+
+                if (hasSearch == true && hasFilter == true)
+                {
+                    return _($"None of the {this._AllAchievements.Count} achievements match both the search and the current filter. Clear one of the two.");
+                }
+
+                if (hasSearch == true)
+                {
+                    return _($"None of the {this._AllAchievements.Count} achievements match \u201c{this._SearchText}\u201d. Press Esc to clear the search.");
+                }
+
+                return "Every achievement is excluded by the current filter. Choose All to bring them back.";
+            }
+        }
+
+        /// <summary>Headline for an empty statistics list.</summary>
+        public string StatisticsEmptyTitle => this._AllStatistics.Count == 0
+            ? "This game has no statistics"
+            : "No statistics match";
+
+        /// <summary>What to do about an empty statistics list.</summary>
+        public string StatisticsEmptyDetail
+        {
+            get
+            {
+                if (this._AllStatistics.Count == 0)
+                {
+                    return "Steam lists none for this app, so there is nothing here to read or edit.";
+                }
+
+                if (string.IsNullOrWhiteSpace(this._SearchText) == false)
+                {
+                    return _($"None of the {this._AllStatistics.Count} statistics match \u201c{this._SearchText}\u201d. Press Esc to clear the search.");
+                }
+
+                return "Every statistic is excluded by the current search.";
+            }
+        }
+
+        /// <summary>
+        /// Announces the empty-state surface. Both the contents of the lists and the busy flag
+        /// feed it, so it is raised from each of them rather than from one place.
+        /// </summary>
+        private void RaiseEmptyState()
+        {
+            this.Raise(
+                nameof(this.IsAchievementListEmpty),
+                nameof(this.IsAchievementListLoading),
+                nameof(this.AchievementsEmptyTitle),
+                nameof(this.AchievementsEmptyDetail),
+                nameof(this.IsStatisticListEmpty),
+                nameof(this.IsStatisticListLoading),
+                nameof(this.StatisticsEmptyTitle),
+                nameof(this.StatisticsEmptyDetail));
+        }
 
         /// <summary>
         /// False once Steam has gone away. Every command that reaches the pipe is gated on
@@ -486,7 +587,7 @@ namespace SAM.Core.ViewModels
         public void BeginLoad()
         {
             this.SetBusy(true);
-            this.Status = "Retrieving stat information...";
+            this.Status = "Retrieving stat information\u2026";
 
             if (this._Steam.RequestUserStats() == false)
             {
@@ -587,7 +688,7 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
-            this.Status = "Loading schema...";
+            this.Status = "Loading schema\u2026";
 
             UserGameStatsSchema schema;
             try
@@ -859,6 +960,10 @@ namespace SAM.Core.ViewModels
             var statistics = this._AllStatistics.Where(statistic => statistic.Matches(search) == true);
             this.Statistics.ReplaceAll(statistics);
 
+            // Both lists just changed shape, and the empty-state copy names the search text and
+            // the filter that produced them, so it has to be re-read here and not only on load.
+            this.RaiseEmptyState();
+
             // A load still in flight has its own progress text to show; this only takes over
             // once there is a finished list for the count to describe.
             if (this.IsBusy == false)
@@ -1027,7 +1132,7 @@ namespace SAM.Core.ViewModels
                 // OnUserStatsStored is what decides which of those two this turns out to be.
                 if (this._PendingStore != null)
                 {
-                    this.Status = _($"Saving {achievements.Count} achievements and {statistics.Count} statistics...");
+                    this.Status = _($"Saving {achievements.Count} achievements and {statistics.Count} statistics\u2026");
                 }
             }
             finally
@@ -1223,7 +1328,7 @@ namespace SAM.Core.ViewModels
                     }
 
                     var achievement = achievements[i];
-                    this.Status = _($"Storing {i + 1} of {achievements.Count}: {achievement.Name}...");
+                    this.Status = _($"Storing {i + 1} of {achievements.Count}: {achievement.Name}\u2026");
 
                     if (this._Steam.SetAchievement(achievement.Id, achievement.IsUnlocked) == false)
                     {
@@ -1285,7 +1390,7 @@ namespace SAM.Core.ViewModels
                     if (i < achievements.Count - 1)
                     {
                         var remaining = achievements.Count - stored;
-                        this.Status = _($"Stored {stored} of {achievements.Count}. {remaining} more queued...");
+                        this.Status = _($"Stored {stored} of {achievements.Count}. {remaining} more queued\u2026");
 
                         try
                         {

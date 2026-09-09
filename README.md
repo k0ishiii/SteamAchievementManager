@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Version](https://img.shields.io/badge/version-8.0.0-blue.svg)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-309%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-8.1.0-blue.svg)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/tests-340%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![License: zlib](https://img.shields.io/badge/License-zlib-lightgrey.svg)](LICENSE.txt)
 [![Steam API](https://img.shields.io/badge/Steam-API%20compatible-1b2838?logo=steam)](https://partner.steamgames.com/)
 
@@ -38,7 +38,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Legacy vs. Modern
 
-| | Legacy SAM (2008, WinForms) | SAM 8.0.0 (this project) |
+| | Legacy SAM (2008, WinForms) | SAM 8.1.0 (this project) |
 | --- | --- | --- |
 | **Framework** | .NET Framework 3.5, WinForms | .NET 8, WPF, C# 12 |
 | **UI** | Standard light-themed WinForms controls | Dark-themed WPF UI, virtualized card/row lists, keyboard shortcuts and access keys, screen-reader labels |
@@ -98,13 +98,24 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Installation
 
-1. Download the latest release archive and extract it anywhere **outside** your Steam
-   installation folder. SAM refuses to run from inside it, so that it can never be mistaken
-   for part of Steam itself.
-2. Install the [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0)
-   if you do not already have it — the **x86** build, for the reason above.
-3. Start Steam and sign in.
-4. Run **`SAM.Picker.exe`**.
+1. Download the release archive — `SteamAchievementManager-<version>-win-x86.zip`.
+2. Extract **the whole archive**, keeping its files together in one folder, anywhere
+   **outside** your Steam installation folder. SAM refuses to run from inside it, so that it
+   can never be mistaken for part of Steam itself.
+3. Install the [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0)
+   if you do not already have it — the **x86** build, for the reason above. The archive is
+   **not** self-contained: it carries the application, not a copy of .NET.
+4. Start Steam and sign in.
+5. Run **`SAM.Picker.exe`**.
+
+> [!IMPORTANT]
+> Keep `SAM.Picker.exe` and `SAM.Game.exe` together. The archive puts them in one folder, and
+> the picker also recognises the older layout that gave each a folder of its own — but
+> extracting only one of the two, or moving them apart afterwards, leaves the picker unable to
+> open a game.
+
+You can run SAM from any folder and from any working directory — a shortcut, a terminal
+somewhere else, or a double-click from Explorer all behave the same.
 
 There is no installer and nothing is written to the registry. Downloaded artwork and the
 game list are cached under `%AppData%\SAM\Cache`, or beside the executable when that
@@ -165,7 +176,7 @@ cannot be built on Linux or macOS.
 | **SAM.UI** | The shared WPF layer: the dark theme, custom controls (`VirtualizingWrapPanel`, `CachedImage`, `NotificationBanner`), value converters, and the in-memory image cache. |
 | **SAM.Picker** | The game-picker shell — lists owned games and launches `SAM.Game` for the one you choose. Application entry point. |
 | **SAM.Game** | The achievement & statistics manager shell for a single game. Application entry point. |
-| **SAM.Tests** | The xunit test suite — 309 tests covering the view models, caching, native string handling, and the WPF controls. |
+| **SAM.Tests** | The xunit test suite — 340 tests covering the view models, caching, native string handling, and the WPF controls. |
 
 ## Security
 

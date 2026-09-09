@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using SAM.Core.Steam.Schema;
 using SAM.Core.ViewModels;
@@ -401,6 +402,148 @@ namespace SAM.Tests
 
             Assert.Equal("protected", score.Extra);
             Assert.Contains("protected", score.ValidationError);
+        }
+
+        [Fact]
+        public void TheStoredValueTextTracksWhatSteamConfirmedRatherThanWhatWasTyped()
+        {
+            // The row shows this beside the editor while an edit is staged, so it has to keep
+            // reading as the value being changed *from* no matter what has been typed since.
+            IntegerStatDefinition definition = new()
+            {
+                Id = "kills",
+                DisplayName = "Kills",
+                MinValue = 0,
+                MaxValue = 1000,
+            };
+            IntegerStatViewModel kills = new(definition, 42);
+
+            Assert.Equal("42", kills.StoredValueText);
+
+            kills.ValueText = "99";
+            Assert.Equal("42", kills.StoredValueText);
+
+            kills.AcceptPending();
+            Assert.Equal("99", kills.StoredValueText);
+        }
+
+        [Fact]
+        public void AcceptingAnEditRaisesTheStoredValueSoTheRowStopsShowingAStaleOne()
+        {
+            IntegerStatDefinition definition = new()
+            {
+                Id = "kills",
+                DisplayName = "Kills",
+                MinValue = 0,
+                MaxValue = 1000,
+            };
+            IntegerStatViewModel kills = new(definition, 42);
+
+            List<string> raised = new();
+            kills.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+            kills.ValueText = "99";
+            kills.AcceptPending();
+
+            Assert.Contains(nameof(kills.StoredValueText), raised);
+        }
+
+        [Fact]
+        public void AStatWithNoDeclaredRulesHasNoConstraintSummaryAtAll()
+        {
+            // Null, not an empty string: the editor binds its tooltip straight to this, and WPF
+            // shows an empty tooltip for "" while showing none at all for null. A stat the game
+            // placed no limits on should describe itself in terms of the game's rules, not the
+            // bounds of the underlying numeric type.
+            IntegerStatDefinition definition = new()
+            {
+                Id = "kills",
+                DisplayName = "Kills",
+                MinValue = int.MinValue,
+                MaxValue = int.MaxValue,
+            };
+            IntegerStatViewModel kills = new(definition, 42);
+
+            Assert.Null(kills.ConstraintSummary);
+        }
+
+        [Fact]
+        public void AFloatStatWithNoDeclaredRulesHasNoConstraintSummaryEither()
+        {
+            FloatStatDefinition definition = new()
+            {
+                Id = "accuracy",
+                DisplayName = "Accuracy",
+                MinValue = float.MinValue,
+                MaxValue = float.MaxValue,
+            };
+            FloatStatViewModel accuracy = new(definition, 0.5f);
+
+            Assert.Null(accuracy.ConstraintSummary);
+        }
+
+        [Fact]
+        public void TheConstraintSummaryNamesEveryRuleTheGameActuallyDeclared()
+        {
+            IntegerStatDefinition definition = new()
+            {
+                Id = "kills",
+                DisplayName = "Kills",
+                MinValue = 0,
+                MaxValue = 1000,
+                MaxChange = 50,
+                IncrementOnly = true,
+            };
+            IntegerStatViewModel kills = new(definition, 42);
+
+            var summary = kills.ConstraintSummary;
+
+            Assert.Contains("Between 0 and 1000", summary);
+            Assert.Contains("Can only increase", summary);
+            Assert.Contains("50", summary);
+        }
+
+        [Fact]
+        public void AHalfBoundedStatIsDescribedByTheBoundItActuallyHas()
+        {
+            IntegerStatDefinition lowerOnly = new()
+            {
+                Id = "kills",
+                DisplayName = "Kills",
+                MinValue = 0,
+                MaxValue = int.MaxValue,
+            };
+            IntegerStatDefinition upperOnly = new()
+            {
+                Id = "deaths",
+                DisplayName = "Deaths",
+                MinValue = int.MinValue,
+                MaxValue = 99,
+            };
+
+            var lower = new IntegerStatViewModel(lowerOnly, 5).ConstraintSummary;
+            var upper = new IntegerStatViewModel(upperOnly, 5).ConstraintSummary;
+
+            Assert.Equal("At least 0", lower);
+            Assert.Equal("At most 99", upper);
+        }
+
+        [Fact]
+        public void ATrustedServerStatLeadsItsSummaryWithWhyItCannotBeEdited()
+        {
+            // The reason the editor is dead has to come first: a user who cannot type into the
+            // box needs that explained before the rules the box would have been checked against.
+            IntegerStatDefinition definition = new()
+            {
+                Id = "rank",
+                DisplayName = "Rank",
+                MinValue = 0,
+                MaxValue = 100,
+                SetByTrustedGameServer = true,
+            };
+            IntegerStatViewModel rank = new(definition, 10);
+
+            Assert.StartsWith("Only the game's own servers can set this statistic", rank.ConstraintSummary);
         }
     }
 }

@@ -1810,5 +1810,104 @@ namespace SAM.Tests
             Assert.Null(manager.ActivePersonaName);
             Assert.Equal("76561197960287930", manager.ActiveAccountDisplayName);
         }
+
+        [Fact]
+        public void AGameWithNoAchievementsSaysThatRatherThanBlamingTheSearch()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(new UserGameStatsSchema(Enumerable.Empty<AchievementDefinition>(), Enumerable.Empty<StatDefinition>()));
+
+            Assert.True(manager.IsAchievementListEmpty);
+            Assert.Equal("This game has no achievements", manager.AchievementsEmptyTitle);
+            Assert.Contains("Steam lists none", manager.AchievementsEmptyDetail);
+
+            Assert.True(manager.IsStatisticListEmpty);
+            Assert.Equal("This game has no statistics", manager.StatisticsEmptyTitle);
+        }
+
+        [Fact]
+        public void AnEmptyListCausedByTheSearchQuotesWhatWasTyped()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            Assert.False(manager.IsAchievementListEmpty);
+
+            manager.SearchText = "nothing matches this";
+
+            Assert.True(manager.IsAchievementListEmpty);
+            Assert.Equal("No achievements match", manager.AchievementsEmptyTitle);
+            Assert.Contains("nothing matches this", manager.AchievementsEmptyDetail);
+            Assert.Contains("Esc", manager.AchievementsEmptyDetail);
+        }
+
+        [Fact]
+        public void AnEmptyListCausedByTheFilterAloneSendsTheUserToTheFilter()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+
+            // Every achievement unlocked, then filtered to Locked: nothing is left, and the
+            // search box -- which the user never touched -- is not the reason.
+            steam.SeedAchievement("ACH_A", true, new DateTime(2024, 1, 1));
+            manager.Load(new UserGameStatsSchema(
+                new List<AchievementDefinition> { new() { Id = "ACH_A", Name = "Alpha", Description = "first", Permission = 0 } },
+                Enumerable.Empty<StatDefinition>()));
+
+            manager.Filter = AchievementFilter.Locked;
+
+            Assert.True(manager.IsAchievementListEmpty);
+            Assert.Contains("filter", manager.AchievementsEmptyDetail);
+            Assert.DoesNotContain("Esc", manager.AchievementsEmptyDetail);
+        }
+
+        [Fact]
+        public void ASearchAndAFilterTogetherAreBothNamedAsThingsToClear()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            manager.Filter = AchievementFilter.Unlocked;
+            manager.SearchText = "alph";
+
+            Assert.True(manager.IsAchievementListEmpty);
+            Assert.Contains("search", manager.AchievementsEmptyDetail);
+            Assert.Contains("filter", manager.AchievementsEmptyDetail);
+        }
+
+        [Fact]
+        public void ThereIsNoEmptyStateWhileALoadIsStillInFlight()
+        {
+            // The list is empty before the schema arrives, but saying "this game has no
+            // achievements" then would be wrong on every single load.
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+
+            manager.BeginLoad();
+
+            Assert.True(manager.IsBusy);
+            Assert.Empty(manager.Achievements);
+            Assert.False(manager.IsAchievementListEmpty);
+            Assert.False(manager.IsStatisticListEmpty);
+        }
+
+        [Fact]
+        public void TheEmptyStateIsReReadWhenTheSearchChanges()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            List<string> raised = new();
+            manager.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+            manager.SearchText = "nothing matches this";
+
+            Assert.Contains(nameof(manager.IsAchievementListEmpty), raised);
+            Assert.Contains(nameof(manager.AchievementsEmptyDetail), raised);
+        }
     }
 }

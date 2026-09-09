@@ -368,11 +368,33 @@
                 <TextBlock Style="{StaticResource Text.Secondary}"
                            Margin="0,14,0,0"
                            HorizontalAlignment="Center"
-                           Text="Nothing to show" />
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Text="{Binding EmptyTitle}" />
                 <TextBlock Style="{StaticResource Text.Caption}"
                            Margin="0,4,0,0"
+                           MaxWidth="420"
                            HorizontalAlignment="Center"
-                           Text="Try a different search, or turn on more categories." />
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Text="{Binding EmptyDetail}" />
+            </StackPanel>
+
+            <!-- Same slot as the empty state and mutually exclusive with it: a library still
+                 being read must not read as a library with nothing in it. -->
+            <StackPanel HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisible}}">
+                <ProgressBar Style="{StaticResource Progress.Completion}"
+                             Width="140"
+                             HorizontalAlignment="Center"
+                             IsIndeterminate="True" />
+                <TextBlock Style="{StaticResource Text.Caption}"
+                           Margin="0,12,0,0"
+                           HorizontalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"
+                           Text="{Binding Status}" />
             </StackPanel>
         </Grid>
 

@@ -186,9 +186,19 @@
         <!-- ============================ statistic row ============================ -->
 
         <DataTemplate x:Key="StatisticRowTemplate" DataType="{x:Type vm:StatViewModel}">
-            <Border Margin="0,0,0,1"
-                    Background="{StaticResource Brush.Bg.Surface}"
-                    Padding="14,9">
+            <Border Margin="0,0,0,1" Padding="14,9">
+                <Border.Style>
+                    <Style TargetType="{x:Type Border}">
+                        <Setter Property="Background" Value="{StaticResource Brush.Bg.Surface}" />
+                        <Style.Triggers>
+                            <!-- The same acknowledgement the achievement cards give, so the two
+                                 lists behave alike under the pointer. -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{StaticResource Brush.Bg.Elevated}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -203,6 +213,7 @@
                         <TextBlock Style="{StaticResource Text.Mono}"
                                    Margin="0,2,0,0"
                                    Text="{Binding Id}"
+                                   Foreground="{StaticResource Brush.Text.Muted}"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Style="{StaticResource Text.Caption}"
                                    Margin="0,3,0,0"
@@ -232,33 +243,51 @@
                         </Border>
                     </StackPanel>
 
-                    <TextBox Grid.Column="2"
-                             VerticalAlignment="Center"
-                             Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}"
-                             TextAlignment="Right"
-                             FontFamily="{StaticResource Font.Mono}">
-                        <TextBox.Style>
-                            <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
-                                <Setter Property="IsEnabled"
-                                        Value="{Binding DataContext.AllowStatEditing, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsProtected}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                    <!-- Nothing can be staged once the pipe is gone. -->
-                                    <DataTrigger Binding="{Binding DataContext.IsSteamDisconnected, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding HasError}" Value="True">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsModified}" Value="True">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Warning}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBox.Style>
-                    </TextBox>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <!--
+                            The value Steam actually holds, shown only while an edit is staged.
+                            Without it the editor is the only number on the row, and there is no
+                            way to see what a pending change is a change *from*.
+                        -->
+                        <TextBlock Style="{StaticResource Text.Caption}"
+                                   Margin="0,0,0,3"
+                                   HorizontalAlignment="Right"
+                                   Foreground="{StaticResource Brush.Text.Muted}"
+                                   FontFamily="{StaticResource Font.Mono}"
+                                   Text="{Binding StoredValueText, StringFormat={}stored: {0}}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding IsModified, Converter={StaticResource BoolToVisible}}" />
+
+                        <TextBox VerticalAlignment="Center"
+                                 Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}"
+                                 TextAlignment="Right"
+                                 FontFamily="{StaticResource Font.Mono}"
+                                 AutomationProperties.Name="{Binding DisplayName, StringFormat={}Value of {0}}"
+                                 AutomationProperties.HelpText="{Binding ConstraintSummary}"
+                                 ToolTip="{Binding ConstraintSummary}">
+                            <TextBox.Style>
+                                <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Setter Property="IsEnabled"
+                                            Value="{Binding DataContext.AllowStatEditing, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsProtected}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                        <!-- Nothing can be staged once the pipe is gone. -->
+                                        <DataTrigger Binding="{Binding DataContext.IsSteamDisconnected, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsModified}" Value="True">
+                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Warning}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -556,6 +585,59 @@
                             </ItemsPanelTemplate>
                         </ListBox.ItemsPanel>
                     </ListBox>
+
+                    <!--
+                        Sits over the list rather than replacing it: the list keeps its scroll
+                        position and its containers, and this is simply what is visible when it
+                        has drawn nothing. The copy comes from the view model because there are
+                        two unrelated reasons to be empty (the game declared none, or the search
+                        and filter excluded every one) and each needs its own answer.
+                    -->
+                    <StackPanel Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="40,0"
+                                MaxWidth="420"
+                                IsHitTestVisible="False"
+                                Visibility="{Binding IsAchievementListEmpty, Converter={StaticResource BoolToVisible}}">
+                        <Path Style="{StaticResource Icon.Stroked}"
+                              Width="42" Height="42"
+                              HorizontalAlignment="Center"
+                              Data="{StaticResource Icon.Empty}"
+                              Stroke="{StaticResource Brush.Text.Muted}"
+                              Opacity="0.6" />
+                        <TextBlock Style="{StaticResource Text.Secondary}"
+                                   Margin="0,14,0,0"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding AchievementsEmptyTitle}" />
+                        <TextBlock Style="{StaticResource Text.Caption}"
+                                   Margin="0,4,0,0"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding AchievementsEmptyDetail}" />
+                    </StackPanel>
+
+                    <!-- The same slot as the empty state, and mutually exclusive with it: a
+                         list that has not been filled yet must never read as a list with
+                         nothing in it. -->
+                    <StackPanel Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False"
+                                Visibility="{Binding IsAchievementListLoading, Converter={StaticResource BoolToVisible}}">
+                        <ProgressBar Style="{StaticResource Progress.Completion}"
+                                     Width="140"
+                                     HorizontalAlignment="Center"
+                                     IsIndeterminate="True" />
+                        <TextBlock Style="{StaticResource Text.Caption}"
+                                   Margin="0,12,0,0"
+                                   HorizontalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Text="Reading achievements from Steam…" />
+                    </StackPanel>
                 </Grid>
             </TabItem>
 
@@ -598,6 +680,52 @@
                              ItemTemplate="{StaticResource StatisticRowTemplate}"
                              ItemContainerStyle="{StaticResource ListBoxItem.Row}"
                              KeyboardNavigation.DirectionalNavigation="Contained" />
+
+                    <StackPanel Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="40,0"
+                                MaxWidth="420"
+                                IsHitTestVisible="False"
+                                Visibility="{Binding IsStatisticListEmpty, Converter={StaticResource BoolToVisible}}">
+                        <Path Style="{StaticResource Icon.Stroked}"
+                              Width="42" Height="42"
+                              HorizontalAlignment="Center"
+                              Data="{StaticResource Icon.Empty}"
+                              Stroke="{StaticResource Brush.Text.Muted}"
+                              Opacity="0.6" />
+                        <TextBlock Style="{StaticResource Text.Secondary}"
+                                   Margin="0,14,0,0"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding StatisticsEmptyTitle}" />
+                        <TextBlock Style="{StaticResource Text.Caption}"
+                                   Margin="0,4,0,0"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding StatisticsEmptyDetail}" />
+                    </StackPanel>
+
+                    <!-- The same slot as the empty state, and mutually exclusive with it: a
+                         list that has not been filled yet must never read as a list with
+                         nothing in it. -->
+                    <StackPanel Grid.Row="1"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False"
+                                Visibility="{Binding IsStatisticListLoading, Converter={StaticResource BoolToVisible}}">
+                        <ProgressBar Style="{StaticResource Progress.Completion}"
+                                     Width="140"
+                                     HorizontalAlignment="Center"
+                                     IsIndeterminate="True" />
+                        <TextBlock Style="{StaticResource Text.Caption}"
+                                   Margin="0,12,0,0"
+                                   HorizontalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Text="Reading statistics from Steam…" />
+                    </StackPanel>
                 </Grid>
             </TabItem>
         </TabControl>

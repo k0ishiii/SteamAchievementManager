@@ -21,6 +21,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using SAM.Core.Steam.Schema;
 
@@ -82,6 +83,66 @@ namespace SAM.Core.ViewModels
         public abstract bool IsIncrementOnly { get; }
 
         public abstract string TypeName { get; }
+
+        /// <summary>
+        /// The value Steam last confirmed, formatted for display. Shown beside the editor while
+        /// an edit is staged, so what is being changed from stays visible.
+        /// </summary>
+        public abstract string StoredValueText { get; }
+
+        /// <summary>
+        /// The rules this statistic is checked against, in one line, for the editor's tooltip.
+        /// <see langword="null"/> when the game declared none, so no tooltip is shown at all.
+        /// </summary>
+        public abstract string ConstraintSummary { get; }
+
+        /// <summary>
+        /// Assembles the constraint line shared by both editors. Only rules the game actually
+        /// declared appear: a stat with no limits should read as having none rather than being
+        /// described in terms of the underlying numeric type's own bounds.
+        /// </summary>
+        protected string BuildConstraintSummary(string minimum, string maximum, string maximumChange)
+        {
+            List<string> parts = new();
+
+            if (this.IsSetByTrustedGameServer == true)
+            {
+                parts.Add("Only the game's own servers can set this statistic");
+            }
+            else if (this.IsProtected == true)
+            {
+                parts.Add("Protected by the game; it cannot be changed here");
+            }
+
+            if (minimum != null && maximum != null)
+            {
+                parts.Add($"Between {minimum} and {maximum}");
+            }
+            else if (minimum != null)
+            {
+                parts.Add($"At least {minimum}");
+            }
+            else if (maximum != null)
+            {
+                parts.Add($"At most {maximum}");
+            }
+
+            if (this.IsIncrementOnly == true)
+            {
+                parts.Add("Can only increase");
+            }
+
+            if (maximumChange != null)
+            {
+                parts.Add($"Can change by at most {maximumChange} at a time");
+            }
+
+            // A statistic with no declared rules gets null rather than an empty string, so
+            // the editor has no tooltip at all instead of popping an empty one.
+            return parts.Count == 0
+                ? null
+                : string.Join(" · ", parts);
+        }
 
         /// <summary>A short note on why a stat cannot be edited freely, or an empty string.</summary>
         public string Extra
@@ -208,6 +269,19 @@ namespace SAM.Core.ViewModels
 
         public override string TypeName => "Integer";
 
+        public override string StoredValueText => this._OriginalValue.ToString(CultureInfo.CurrentCulture);
+
+        public override string ConstraintSummary => this.BuildConstraintSummary(
+            this._Definition.MinValue == int.MinValue
+                ? null
+                : this._Definition.MinValue.ToString(CultureInfo.CurrentCulture),
+            this._Definition.MaxValue == int.MaxValue
+                ? null
+                : this._Definition.MaxValue.ToString(CultureInfo.CurrentCulture),
+            this._Definition.MaxChange > 0
+                ? this._Definition.MaxChange.ToString(CultureInfo.CurrentCulture)
+                : null);
+
         public int Value => this._PendingValue;
 
         protected override void Validate()
@@ -265,6 +339,7 @@ namespace SAM.Core.ViewModels
         {
             this._OriginalValue = this._PendingValue;
             this.IsModified = false;
+            this.Raise(nameof(this.StoredValueText));
         }
 
         /// <summary>
@@ -305,7 +380,13 @@ namespace SAM.Core.ViewModels
                 this.Validate();
             }
 
-            this.Raise(nameof(this.DisplayName), nameof(this.Permission), nameof(this.IsProtected), nameof(this.Extra));
+            this.Raise(
+                nameof(this.DisplayName),
+                nameof(this.Permission),
+                nameof(this.IsProtected),
+                nameof(this.Extra),
+                nameof(this.StoredValueText),
+                nameof(this.ConstraintSummary));
         }
     }
 
@@ -328,6 +409,19 @@ namespace SAM.Core.ViewModels
         public override bool IsIncrementOnly => this._Definition.IncrementOnly;
 
         public override string TypeName => "Float";
+
+        public override string StoredValueText => this._OriginalValue.ToString(CultureInfo.CurrentCulture);
+
+        public override string ConstraintSummary => this.BuildConstraintSummary(
+            this._Definition.MinValue == float.MinValue
+                ? null
+                : this._Definition.MinValue.ToString(CultureInfo.CurrentCulture),
+            this._Definition.MaxValue == float.MaxValue
+                ? null
+                : this._Definition.MaxValue.ToString(CultureInfo.CurrentCulture),
+            this._Definition.MaxChange > 0f
+                ? this._Definition.MaxChange.ToString(CultureInfo.CurrentCulture)
+                : null);
 
         public float Value => this._PendingValue;
 
@@ -388,6 +482,7 @@ namespace SAM.Core.ViewModels
         {
             this._OriginalValue = this._PendingValue;
             this.IsModified = false;
+            this.Raise(nameof(this.StoredValueText));
         }
 
         /// <summary>
@@ -428,7 +523,13 @@ namespace SAM.Core.ViewModels
                 this.Validate();
             }
 
-            this.Raise(nameof(this.DisplayName), nameof(this.Permission), nameof(this.IsProtected), nameof(this.Extra));
+            this.Raise(
+                nameof(this.DisplayName),
+                nameof(this.Permission),
+                nameof(this.IsProtected),
+                nameof(this.Extra),
+                nameof(this.StoredValueText),
+                nameof(this.ConstraintSummary));
         }
     }
 }

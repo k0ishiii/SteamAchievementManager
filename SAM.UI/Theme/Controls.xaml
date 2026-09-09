@@ -669,7 +669,14 @@
                 <ControlTemplate TargetType="{x:Type TabItem}">
                     <Grid>
                         <Border x:Name="Root" Background="Transparent" Padding="16,10,16,9">
+                            <!--
+                                Without RecognizesAccessKey a header of "_Achievements" draws
+                                the underscore literally and registers no access key at all, so
+                                the Alt+letter shortcut the tabs advertise does nothing. It
+                                defaults to false, which is why it has to be asked for here.
+                            -->
                             <ContentPresenter ContentSource="Header"
+                                              RecognizesAccessKey="True"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"
                                               TextElement.Foreground="{TemplateBinding Foreground}" />

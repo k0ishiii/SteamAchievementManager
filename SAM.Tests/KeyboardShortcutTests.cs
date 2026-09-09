@@ -228,5 +228,69 @@ namespace SAM.Tests
             };
             return new UserGameStatsSchema(definitions, Array.Empty<StatDefinition>());
         }
+
+        /// <summary>
+        /// The tab headers carry access keys ("_Achievements", "Statis_tics") and the README
+        /// documents Alt+letter as activating them. A ContentPresenter only turns an underscore
+        /// into an access key when asked to: RecognizesAccessKey defaults to false, and with the
+        /// default the underscore is drawn literally and no key is registered at all.
+        /// </summary>
+        [Fact]
+        public void TabHeadersRegisterTheirAccessKeysInsteadOfDrawingTheUnderscore()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (window, manager) = BuildGameWindow();
+                manager.Load(BuildAchievementSchema());
+                WpfTestFixture.Pump();
+
+                var tabs = FindVisualChildren<TabItem>(window);
+                Assert.NotEmpty(tabs);
+
+                foreach (var tab in tabs)
+                {
+                    // Only headers that actually declare an access key are interesting.
+                    if (tab.Header is not string header || header.Contains('_') == false)
+                    {
+                        continue;
+                    }
+
+                    tab.ApplyTemplate();
+                    var presenter = FindVisualChildren<ContentPresenter>(tab).Count > 0
+                        ? FindVisualChildren<ContentPresenter>(tab)[0]
+                        : null;
+                    Assert.NotNull(presenter);
+                    Assert.True(
+                        presenter.RecognizesAccessKey,
+                        $"The header \"{header}\" would draw its underscore literally and register no access key.");
+                }
+
+                window.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        private static List<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+        {
+            List<T> found = new();
+            if (root == null)
+            {
+                return found;
+            }
+
+            var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is T match)
+                {
+                    found.Add(match);
+                }
+
+                found.AddRange(FindVisualChildren<T>(child));
+            }
+
+            return found;
+        }
     }
 }

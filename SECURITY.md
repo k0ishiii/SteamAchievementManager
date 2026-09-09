@@ -2,13 +2,14 @@
 
 ## Supported Versions
 
-Security fixes are made against the current `8.0.x` line only. Earlier releases are no
+Security fixes are made against the current `8.1.x` line only. Earlier releases are no
 longer maintained and will not receive backported fixes; please upgrade before reporting
 an issue against them.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 8.0.x   | :white_check_mark: |
+| 8.1.x   | :white_check_mark: |
+| 8.0.x   | :x:                |
 | 7.x     | :x:                |
 | < 7.0   | :x:                |
 
@@ -58,6 +59,15 @@ filesystem path, a parser, a native call or a URL:
 - Parsers are bounded against unbounded nesting and memory growth, and reject malformed
   input rather than partially accepting it.
 - The shipped applications carry no third-party runtime dependencies.
+
+8.1.0 keeps that posture and narrows one path further. The picker used to start the
+achievement manager by file name, and a bare file name is resolved by Windows against the
+running program's own folder, then the **current working directory**, then `PATH`. In the
+8.0.0 archive layout the program's own folder held no `SAM.Game.exe`, which left the working
+directory next in line — so a file of that name sitting in whatever directory the picker
+happened to be started from could have been run instead. The picker now resolves the manager
+to a full path and starts that, so no search takes place and the working directory is never
+consulted.
 
 No verified vulnerability is currently known in the supported release. That is a statement
 about what has been found, not a claim that none exists — if you find one, the reporting

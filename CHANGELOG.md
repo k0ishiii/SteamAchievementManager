@@ -7,6 +7,57 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-09-09
+
+A bug-fix release. The 8.0.0 archive shipped each shell in its own folder, and the picker
+could not start the achievement manager from that layout at all -- every attempt failed with
+*Failed to start SAM.Game.exe*. That is fixed, in the code and in the packaging, and the
+interface picked up the round of polish that the fix made room for.
+
+### Fixed
+
+- **"Failed to start SAM.Game.exe".** The picker asked the operating system to find
+  `SAM.Game.exe` by name. A bare file name is resolved against the running program's own
+  folder, the current working directory and `PATH` -- and never against the working directory
+  set for the process being started, which is what the code appeared to rely on. Every
+  development build happens to put both shells in one folder, so it always worked while being
+  built; the published archive gave each shell a folder of its own and there was nothing
+  beside the picker to find. The picker now resolves the manager to a full path before
+  starting it, and looks in both layouts, so an 8.0.0-style extraction works too.
+- **The tab access keys work.** The Achievements and Statistics tabs advertised Alt+A and
+  Alt+T, and the README documented them, but the tab template never asked its content
+  presenter to recognise access keys -- so the underscore was drawn literally, as
+  *_Achievements* and *Statis_tics*, and neither shortcut did anything at all.
+- **Launch failures now say what went wrong.** A missing `SAM.Game.exe`, a blocked start and
+  a start that failed for any other reason were all reported with the same message. Each now
+  says which it was and what to do about it -- extract the whole archive, check the folder is
+  not blocked, and so on -- rather than naming an executable and stopping there.
+
+### Improved
+
+- **Empty lists explain themselves.** A list showing nothing now says why. "This game has no
+  achievements" and "nothing matched your search" are different situations with different
+  answers, and the answer names the control that would fix it: the search box, the filter
+  buttons, or the category toggles. The picker distinguishes a library that never arrived
+  from one the filters are hiding, and counts how many games are actually behind a category
+  that is turned off.
+- **Loading is visible where the result will appear.** A list still being read from Steam
+  shows that in the list area, instead of leaving a blank panel that reads as an empty one.
+- **Statistic rows.** While an edit is staged, the row shows the value Steam actually holds
+  beside the one being typed, so a pending change is visibly a change *from* something. The
+  editor's tooltip now states the rules that statistic is checked against -- its range, its
+  increment-only rule, its per-update limit, and whether only a game server may write it --
+  and stays silent for a statistic the game placed no rules on.
+- **Rows and cards respond to the pointer.** Achievement cards and statistic rows now
+  highlight under the cursor, matching how every other surface in the application behaves.
+- **Wording.** Progress messages use a consistent ellipsis, matching the rest of the
+  interface.
+
+### Packaging
+
+- The release archive now puts both executables in **one folder**, which is the layout the
+  documentation has always described and the one the picker is built around.
+
 ## [8.0.0] - 2026-09-08
 
 The 8.0.0 release is the result of a full forensic audit of the codebase and four rounds of
@@ -255,7 +306,9 @@ changed.
 - Automatic Steam pipe disconnection detection that gates destructive commands once the
   connection is lost.
 
-[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.4...HEAD
+[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...HEAD
+[8.1.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.0.0...v8.1.0
+[8.0.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.4...v8.0.0
 [7.2.4]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.3...v7.2.4
 [7.2.3]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.2...v7.2.3
 [7.2.2]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.1...v7.2.2

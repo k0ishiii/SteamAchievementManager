@@ -126,6 +126,52 @@ namespace SAM.Core.ViewModels
         public int DisplayedCount => this.Games.Count;
 
         /// <summary>
+        /// Headline for an empty game list. A library that never arrived and a library the
+        /// search excluded look identical on screen, and sending the user to change a search
+        /// they never typed helps nobody.
+        /// </summary>
+        public string EmptyTitle => this._AllGames.Count == 0
+            ? "No games found"
+            : "Nothing matches";
+
+        /// <summary>What to do about it, naming whichever control would actually bring games back.</summary>
+        public string EmptyDetail
+        {
+            get
+            {
+                if (this._AllGames.Count == 0)
+                {
+                    return this._IsSteamConnected == false
+                        ? "Steam is not reachable, so the list of games you own could not be read. Start Steam, sign in, and refresh."
+                        : "No owned games came back from Steam. Refresh to try again, or add a game by its App ID.";
+                }
+
+                // Whether the category filters are the thing standing in the way is a question
+                // with a real answer, so it is answered rather than guessed at: count what the
+                // search alone would have matched. Most of the categories are off by default,
+                // so "you have categories turned off" on its own would be true almost always
+                // and useful almost never.
+                var search = this._SearchText;
+                var hiddenByCategory = this._AllGames.Values.Count(g => g.Matches(search) == true && this.IsWanted(g) == false);
+                var hasSearch = string.IsNullOrWhiteSpace(search) == false;
+
+                if (hiddenByCategory > 0)
+                {
+                    return hasSearch == true
+                        ? _($"{hiddenByCategory:N0} match \u201c{search}\u201d but sit in a category that is turned off. Turn it on along the top.")
+                        : _($"All {hiddenByCategory:N0} of them sit in a category that is turned off. Turn one on along the top.");
+                }
+
+                if (hasSearch == true)
+                {
+                    return _($"None of your {this._AllGames.Count:N0} games match \u201c{search}\u201d. Press Esc to clear the search.");
+                }
+
+                return "Every game is hidden by the filters along the top.";
+            }
+        }
+
+        /// <summary>
         /// False once Steam has gone away. Every command that reaches the pipe is gated on
         /// this, so nothing is attempted against a dead connection.
         /// </summary>
@@ -291,7 +337,7 @@ namespace SAM.Core.ViewModels
                 this.Games.Clear();
                 this.Raise(nameof(this.TotalCount), nameof(this.DisplayedCount));
 
-                this.Status = "Downloading game list...";
+                this.Status = "Downloading game list\u2026";
 
                 List<GameListEntry> entries;
                 try
@@ -404,7 +450,7 @@ namespace SAM.Core.ViewModels
                     continue;
                 }
 
-                this.Status = _($"Checking game ownership... ({i + 1:N0} of {entries.Count:N0})");
+                this.Status = _($"Checking game ownership\u2026 ({i + 1:N0} of {entries.Count:N0})");
 
                 // Hand the message loop back so the window keeps painting and responding.
                 await Task.Yield();
@@ -488,7 +534,11 @@ namespace SAM.Core.ViewModels
                 ? previous
                 : this.Games.FirstOrDefault();
 
-            this.Raise(nameof(this.TotalCount), nameof(this.DisplayedCount));
+            this.Raise(
+                nameof(this.TotalCount),
+                nameof(this.DisplayedCount),
+                nameof(this.EmptyTitle),
+                nameof(this.EmptyDetail));
 
             if (this._IsLoading == false)
             {

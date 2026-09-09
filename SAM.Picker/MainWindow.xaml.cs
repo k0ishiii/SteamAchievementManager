@@ -118,13 +118,30 @@ namespace SAM.Picker
                 return;
             }
 
-            if (GameProcessLauncher.TryLaunch(game.Id, out _) == false)
+            if (GameProcessLauncher.TryLaunch(game.Id, out var failure) == false)
             {
                 // Nothing sensible to retry here: relaunching the picker's own refresh would
-                // not touch whatever kept SAM.Game.exe from starting.
-                this.ShowNotification("Failed to start SAM.Game.exe.", NotificationSeverity.Error, null);
+                // not touch whatever kept the game window from starting. What the message can do
+                // is say which of the three things went wrong, since each has a different fix.
+                this.ShowNotification(DescribeLaunchFailure(failure), NotificationSeverity.Error, null);
             }
         }
+
+        /// <summary>
+        /// Turns a launch failure into something the user can act on. Each case has a different
+        /// remedy, so they are worth telling apart; none of them mentions an exception type.
+        /// </summary>
+        private static string DescribeLaunchFailure(GameLaunchFailure failure) => failure switch
+        {
+            GameLaunchFailure.NotFound =>
+                "Could not find SAM.Game.exe. Extract the whole download and keep its files together, " +
+                "then try again.",
+            GameLaunchFailure.PermissionDenied =>
+                "Windows would not allow SAM.Game.exe to start. It may be blocked by security software, " +
+                "or the folder may be read-protected.",
+            _ =>
+                "SAM.Game.exe could not be started. Check that the .NET 8 Desktop Runtime (x86) is installed.",
+        };
 
         private void OnErrorRaised(string message)
         {

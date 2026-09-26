@@ -749,9 +749,18 @@ namespace SAM.Core.ViewModels
         /// edit, never having been touched, survives on its own. Only an id that is new this
         /// schema gets a freshly constructed view model; one that dropped out of the schema is
         /// simply left behind, already unsubscribed below, for the garbage collector.
+        ///
+        /// An id the schema declares more than once is taken from its first declaration only,
+        /// which is how Steam's own key-values reader resolves a repeat. Admitting both used to
+        /// put two rows on screen for what Steam treats as one achievement -- each with its own
+        /// pending state, the later write silently winning -- and made an import fail outright
+        /// the moment it tried to index them by id.
         /// </remarks>
         public void Load(UserGameStatsSchema schema)
         {
+            var loadedAchievementIds = new HashSet<string>(StringComparer.Ordinal);
+            var loadedStatisticIds = new HashSet<string>(StringComparer.Ordinal);
+
             var previousAchievements = new Dictionary<string, AchievementViewModel>(StringComparer.Ordinal);
             foreach (var achievement in this._AllAchievements)
             {
@@ -772,7 +781,7 @@ namespace SAM.Core.ViewModels
 
             foreach (var definition in schema.Achievements)
             {
-                if (string.IsNullOrEmpty(definition.Id) == true)
+                if (string.IsNullOrEmpty(definition.Id) == true || loadedAchievementIds.Add(definition.Id) == false)
                 {
                     continue;
                 }
@@ -803,7 +812,7 @@ namespace SAM.Core.ViewModels
 
             foreach (var definition in schema.Stats)
             {
-                if (string.IsNullOrEmpty(definition.Id) == true)
+                if (string.IsNullOrEmpty(definition.Id) == true || loadedStatisticIds.Add(definition.Id) == false)
                 {
                     continue;
                 }
@@ -1083,8 +1092,9 @@ namespace SAM.Core.ViewModels
             try
             {
                 var achievements = this._AllAchievements.Where(a => a.IsModified).ToList();
-                foreach (var achievement in achievements)
+                for (var i = 0; i < achievements.Count; i++)
                 {
+                    var achievement = achievements[i];
                     if (this._Steam.SetAchievement(achievement.Id, achievement.IsUnlocked) == true)
                     {
                         continue;
@@ -1092,13 +1102,15 @@ namespace SAM.Core.ViewModels
 
                     this.ErrorRaised?.Invoke(
                         _($"An error occurred while setting the state for {achievement.Id}, aborting store."));
+                    this.RollBackStaged(achievements.Take(i), Enumerable.Empty<StatViewModel>());
                     this.RevertPending();
                     return;
                 }
 
                 var statistics = this._AllStatistics.Where(s => s.IsModified).ToList();
-                foreach (var statistic in statistics)
+                for (var i = 0; i < statistics.Count; i++)
                 {
+                    var statistic = statistics[i];
                     if (statistic.Store(this._Steam) == true)
                     {
                         continue;
@@ -1106,6 +1118,7 @@ namespace SAM.Core.ViewModels
 
                     this.ErrorRaised?.Invoke(
                         _($"An error occurred while setting the value for {statistic.Id}, aborting store."));
+                    this.RollBackStaged(achievements, statistics.Take(i));
                     this.RevertPending();
                     return;
                 }
@@ -1120,10 +1133,12 @@ namespace SAM.Core.ViewModels
                 if (this._Steam.StoreStats() == false)
                 {
                     // Nothing was dispatched, so no verdict is coming for it. This is the one
-                    // path that is genuinely settled synchronously.
+                    // path that is genuinely settled synchronously -- but everything set above is
+                    // still sitting in Steam's local copy, waiting for the next store to commit.
                     this._StoreConfirmationsExpected--;
                     this._PendingStore = null;
                     this.ErrorRaised?.Invoke("An error occurred while storing, aborting.");
+                    this.RollBackStaged(achievements, statistics);
                     this.RevertPending();
                     return;
                 }
@@ -1339,6 +1354,7 @@ namespace SAM.Core.ViewModels
 
                     // The first item also carries any pending statistics, so they are not
                     // silently dropped by a queue that only ever iterates achievements.
+                    var statisticsSet = 0;
                     var statisticsFailed = false;
                     if (i == 0)
                     {
@@ -1346,6 +1362,7 @@ namespace SAM.Core.ViewModels
                         {
                             if (statistic.Store(this._Steam) == true)
                             {
+                                statisticsSet++;
                                 continue;
                             }
 
@@ -1358,6 +1375,9 @@ namespace SAM.Core.ViewModels
 
                     if (statisticsFailed == true)
                     {
+                        // This item's achievement, and whatever statistics went through before
+                        // the one that failed, are set but will now never be stored by this run.
+                        this.RollBackStaged(new[] { achievement }, statistics.Take(statisticsSet));
                         break;
                     }
 
@@ -1370,6 +1390,7 @@ namespace SAM.Core.ViewModels
                     {
                         this._QueuedStoreConfirmationsExpected--;
                         this.ErrorRaised?.Invoke("An error occurred while storing, stopping the queue.");
+                        this.RollBackStaged(new[] { achievement }, statistics.Take(statisticsSet));
                         break;
                     }
 
@@ -1496,8 +1517,20 @@ namespace SAM.Core.ViewModels
                 return false;
             }
 
-            var achievementsById = this._AllAchievements.ToDictionary(a => a.Id, StringComparer.Ordinal);
-            var statisticsById = this._AllStatistics.ToDictionary(s => s.Id, StringComparer.Ordinal);
+            // Built to tolerate a repeated id rather than throw on one. Load already keeps only
+            // the first declaration of an id, but a ToDictionary here was one duplicate away
+            // from an exception the command running this would have swallowed whole.
+            var achievementsById = new Dictionary<string, AchievementViewModel>(StringComparer.Ordinal);
+            foreach (var achievement in this._AllAchievements)
+            {
+                achievementsById.TryAdd(achievement.Id, achievement);
+            }
+
+            var statisticsById = new Dictionary<string, StatViewModel>(StringComparer.Ordinal);
+            foreach (var statistic in this._AllStatistics)
+            {
+                statisticsById.TryAdd(statistic.Id, statistic);
+            }
 
             var matchedAchievements = 0;
             foreach (var entry in snapshot.Achievements ?? Enumerable.Empty<AchievementSnapshotEntry>())
@@ -1520,10 +1553,9 @@ namespace SAM.Core.ViewModels
                 }
 
                 // The live statistic's own type decides how the value is formatted, not
-                // whatever a foreign or hand-edited snapshot file might claim.
-                statistic.ValueText = string.Equals(statistic.TypeName, "Integer", StringComparison.Ordinal) == true
-                    ? ((long)Math.Round(entry.Value)).ToString(CultureInfo.InvariantCulture)
-                    : entry.Value.ToString(CultureInfo.InvariantCulture);
+                // whatever a foreign or hand-edited snapshot file might claim -- and in the
+                // culture its editor reads, so validation sees the number that was exported.
+                statistic.StageImportedValue(entry.Value);
                 matchedStatistics++;
             }
 
@@ -1672,6 +1704,32 @@ namespace SAM.Core.ViewModels
             }
 
             this.RaiseTotals();
+        }
+
+        /// <summary>
+        /// Writes the last stored values back over whatever an abandoned store had already set,
+        /// so Steam is not left holding changes nothing is going to commit.
+        /// </summary>
+        /// <remarks>
+        /// Setting an achievement or a statistic only changes Steam's local copy; <c>StoreStats</c>
+        /// is what commits it, and it commits everything set since the last store -- not just
+        /// what the store that calls it happened to set. A batch abandoned part-way through used
+        /// to leave its earlier items staged inside Steam while this screen showed them as
+        /// reverted, and the next store that succeeded, of anything at all, quietly committed
+        /// them along with it. Best-effort by nature: a write refused here has nowhere better to
+        /// be reported than the error the caller is already raising.
+        /// </remarks>
+        private void RollBackStaged(IEnumerable<AchievementViewModel> achievements, IEnumerable<StatViewModel> statistics)
+        {
+            foreach (var achievement in achievements)
+            {
+                this._Steam.SetAchievement(achievement.Id, achievement.IsAchieved);
+            }
+
+            foreach (var statistic in statistics)
+            {
+                statistic.RestoreStored(this._Steam);
+            }
         }
 
         private void OnAchievementChanged(AchievementViewModel achievement)

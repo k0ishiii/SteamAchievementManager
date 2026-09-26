@@ -3,6 +3,10 @@
 ###############################################################################
 * text=auto
 
+# Checksum files are read by sha256sum -c, which takes a CR before the line end as part of
+# the file name. Keep them LF-only in every working tree, whatever core.autocrlf says.
+*.sha256 text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #

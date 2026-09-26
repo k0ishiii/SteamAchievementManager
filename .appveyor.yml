@@ -1,7 +1,7 @@
 # A build label only. The version the binaries actually carry comes from
 # Directory.Build.props, which is the single authoritative source; see dotnet_csproj below
 # for why this no longer overwrites it.
-version: 8.1.{build}
+version: 8.2.{build}
 
 branches:
   only:

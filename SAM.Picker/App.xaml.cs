@@ -53,22 +53,54 @@ namespace SAM.Picker
             }
             catch (API.ClientInitializeException ex)
             {
-                Fail(string.IsNullOrEmpty(ex.Message) == true
-                    ? "Steam is not running. Please start Steam then run this tool again."
-                    : "Steam is not running. Please start Steam then run this tool again.\n\n(" + ex.Message + ")");
+                Fail(DescribeInitializeFailure(ex));
                 return;
             }
-            catch (DllNotFoundException)
+            catch (Exception ex)
             {
-                Fail("You've caused an exceptional error!");
+                // Anything else the interop layer throws. Left to escape, it reached the crash
+                // guard, which marks a dispatcher exception handled so the application can carry
+                // on -- except that here there was nothing to carry on with: no window was ever
+                // opened, so the process lingered invisibly, still holding its Steam pipe.
+                Fail(DescribeUnexpectedFailure(ex));
                 return;
             }
 
-            this._SteamLibrary = new(this._SteamClient);
+            try
+            {
+                this._SteamLibrary = new(this._SteamClient);
 
-            MainWindow window = new(this._SteamLibrary);
-            this.MainWindow = window;
-            window.Show();
+                MainWindow window = new(this._SteamLibrary);
+                this.MainWindow = window;
+                window.Show();
+            }
+            catch (Exception ex)
+            {
+                // The same reasoning: a failure before the window is up must end the process,
+                // not leave it running without one.
+                Fail(DescribeUnexpectedFailure(ex));
+            }
+        }
+
+        private static string DescribeInitializeFailure(API.ClientInitializeException exception)
+        {
+            if (exception.Failure == API.ClientInitializeFailure.GetInterface)
+            {
+                return "Steam is running, but did not provide everything this tool needs from it. " +
+                       "Make sure Steam is up to date, then run this tool again.\n\n" +
+                       "(" + exception.Message + ")";
+            }
+
+            return string.IsNullOrEmpty(exception.Message) == true
+                ? "Steam is not running. Please start Steam then run this tool again."
+                : "Steam is not running. Please start Steam then run this tool again.\n\n(" + exception.Message + ")";
+        }
+
+        private static string DescribeUnexpectedFailure(Exception exception)
+        {
+            return "Steam Achievement Manager could not start because of an unexpected error. " +
+                   "Make sure Steam is running and up to date, then run this tool again.\n\n" +
+                   "(" + exception.GetType().Name + ": " + exception.Message + ")";
         }
 
         protected override void OnExit(ExitEventArgs e)

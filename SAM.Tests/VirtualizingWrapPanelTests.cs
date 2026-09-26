@@ -215,6 +215,32 @@ namespace SAM.Tests
             });
         }
 
+        /// <summary>
+        /// NaN compares false against both bounds, so it passed straight through the clamp and
+        /// became the offset every row calculation after it was based on.
+        /// </summary>
+        [Fact]
+        public void ANaNOffsetIsTreatedAsTheTopRatherThanPoisoningTheLayout()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (host, _, panel) = BuildList(5000);
+
+                panel.SetVerticalOffset(20000);
+                WpfTestFixture.Pump();
+
+                panel.SetVerticalOffset(double.NaN);
+                WpfTestFixture.Pump();
+
+                Assert.Equal(0.0, panel.VerticalOffset);
+                Assert.True(panel.Children.Count > 0, "Nothing was realized after a NaN offset.");
+                Assert.True(panel.Children.Count < 100);
+
+                host.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
         [Fact]
         public void SourceReplacementResetsToTheTopAndRealizesOnlyWhatTheNewListHas()
         {

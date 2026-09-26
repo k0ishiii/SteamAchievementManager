@@ -362,8 +362,11 @@
                             AutomationProperties.Name="More actions">
                         <Path Style="{StaticResource Icon.Stroked}" Data="{StaticResource Icon.Tools}" />
                         <Button.ContextMenu>
+                            <!-- PlacementTarget is set by OnMoreActionsButtonClick, not bound here: a
+                                 ContextMenu sits outside the window's name scope, so an ElementName
+                                 binding to the button never resolved - which left DataContext null
+                                 and both items without a command. -->
                             <ContextMenu Placement="Bottom"
-                                         PlacementTarget="{Binding ElementName=_MoreActionsButton}"
                                          DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                 <MenuItem Command="{Binding ExportSnapshotCommand}"
                                           ToolTip="Save the currently shown achievement and statistic state to a JSON or CSV file">

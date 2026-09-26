@@ -30,5 +30,11 @@ namespace SAM.API
         CreateSteamPipe,
         ConnectToGlobalUser,
         AppIdMismatch,
+
+        /// <summary>
+        /// Steam is running but did not provide one of the interfaces this build talks to --
+        /// typically a Steam client far older or newer than the one this was built against.
+        /// </summary>
+        GetInterface,
     }
 }

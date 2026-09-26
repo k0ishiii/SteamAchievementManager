@@ -104,5 +104,66 @@ namespace SAM.Tests
                 window.Close();
             });
         }
+
+        /// <summary>
+        /// Enter in the "Add game" box executed AddGameCommand without asking CanExecute -- the
+        /// button beside it never could. Mid-refresh that cleared the library out from under the
+        /// ownership scan still filling it.
+        /// </summary>
+        [Fact]
+        public void EnterInTheAddGameBoxOnlyAddsWhenAddGameCommandCanExecute()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                FakeLibrary library = new();
+                library.Add(480, "Spacewar");
+
+                // A catalogue that has not arrived yet keeps the library loading, one of the two
+                // states AddGameCommand refuses in.
+                var pending = new TaskCompletionSource<List<GameListEntry>>();
+                var vm = new GameLibraryViewModel(library, _ => pending.Task);
+                var window = new SAM.Picker.MainWindow(vm)
+                {
+                    ShowInTaskbar = false,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                };
+                window.Show();
+                WpfTestFixture.Pump();
+
+                Assert.True(vm.IsLoading);
+                Assert.False(vm.AddGameCommand.CanExecute("480"));
+
+                var addGameBox = (TextBox)typeof(SAM.Picker.MainWindow)
+                    .GetField("_AddGameBox", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .GetValue(window);
+                var keyDownMethod = typeof(SAM.Picker.MainWindow)
+                    .GetMethod("OnAddGameKeyDown", BindingFlags.NonPublic | BindingFlags.Instance);
+                var keySource = PresentationSource.FromVisual(window);
+
+                addGameBox.Text = "480";
+                var queriesBefore = library.OwnershipQueryCount;
+                var whileLoading = new KeyEventArgs(Keyboard.PrimaryDevice, keySource, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent };
+                keyDownMethod.Invoke(window, new object[] { addGameBox, whileLoading });
+
+                Assert.True(whileLoading.Handled);
+                Assert.Equal(queriesBefore, library.OwnershipQueryCount);
+                Assert.Equal(0, vm.TotalCount);
+
+                // Once the load is over, the same key adds the game.
+                pending.SetResult(new List<GameListEntry>());
+                WpfTestFixture.Pump();
+                Assert.False(vm.IsLoading);
+
+                var afterLoading = new KeyEventArgs(Keyboard.PrimaryDevice, keySource, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent };
+                keyDownMethod.Invoke(window, new object[] { addGameBox, afterLoading });
+
+                Assert.Equal(480u, Assert.Single(vm.Games).Id);
+
+                window.Close();
+                WpfTestFixture.Pump();
+            });
+        }
     }
 }

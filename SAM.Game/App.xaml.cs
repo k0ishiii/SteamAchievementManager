@@ -21,7 +21,6 @@
  */
 
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -50,7 +49,10 @@ namespace SAM.Game
                 return;
             }
 
-            if (uint.TryParse(e.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId) == false)
+            // Zero parses, but it is not an app: initialising against it skips the app id check
+            // entirely and opens a manager for no game at all.
+            if (uint.TryParse(e.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId) == false ||
+                appId == 0)
             {
                 this.Fail("Could not parse application ID from command line argument.");
                 return;
@@ -73,17 +75,30 @@ namespace SAM.Game
                 this.Fail(DescribeInitializeFailure(ex));
                 return;
             }
-            catch (DllNotFoundException)
+            catch (Exception ex)
             {
-                this.Fail("You've caused an exceptional error!");
+                // Anything else the interop layer throws. Left to escape, it reached the crash
+                // guard, which marks a dispatcher exception handled so the application can carry
+                // on -- except that here there was nothing to carry on with: no window was ever
+                // opened, so the process lingered invisibly, still holding its Steam pipe.
+                this.Fail(DescribeUnexpectedFailure(ex));
                 return;
             }
 
-            this._SteamStats = new(this._SteamClient, appId);
+            try
+            {
+                this._SteamStats = new(this._SteamClient, appId);
 
-            MainWindow window = new(this._SteamStats);
-            this.MainWindow = window;
-            window.Show();
+                MainWindow window = new(this._SteamStats);
+                this.MainWindow = window;
+                window.Show();
+            }
+            catch (Exception ex)
+            {
+                // The same reasoning: a failure before the window is up must end the process,
+                // not leave it running without one.
+                this.Fail(DescribeUnexpectedFailure(ex));
+            }
         }
 
         protected override void OnExit(ExitEventArgs e)
@@ -124,9 +139,23 @@ namespace SAM.Game
                        "(" + exception.Message + ")";
             }
 
+            if (exception.Failure == API.ClientInitializeFailure.GetInterface)
+            {
+                return "Steam is running, but did not provide everything this tool needs from it. " +
+                       "Make sure Steam is up to date, then run this tool again.\n\n" +
+                       "(" + exception.Message + ")";
+            }
+
             return string.IsNullOrEmpty(exception.Message) == true
                 ? "Steam is not running. Please start Steam then run this tool again."
                 : "Steam is not running. Please start Steam then run this tool again.\n\n(" + exception.Message + ")";
+        }
+
+        private static string DescribeUnexpectedFailure(Exception exception)
+        {
+            return "Steam Achievement Manager could not start because of an unexpected error. " +
+                   "Make sure Steam is running and up to date, then run this tool again.\n\n" +
+                   "(" + exception.GetType().Name + ": " + exception.Message + ")";
         }
 
         private static bool IsRunningFromSteamDirectory()
@@ -145,23 +174,19 @@ namespace SAM.Game
 
         private void StartPicker()
         {
-            try
+            if (PickerProcessLauncher.TryLaunch(out var failure) == true)
             {
-                ProcessStartInfo startInfo = new("SAM.Picker.exe")
-                {
-                    UseShellExecute = false,
-                    WorkingDirectory = AppContext.BaseDirectory,
-                };
-                Process.Start(startInfo);
+                return;
             }
-            catch (Exception)
-            {
-                MessageBox.Show(
-                    "Failed to start SAM.Picker.exe.",
-                    "Error",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-            }
+
+            MessageBox.Show(
+                failure == PickerLaunchFailure.NotFound
+                    ? "Could not find SAM.Picker.exe. Extract the whole download and keep its files together, " +
+                      "then run SAM.Picker.exe."
+                    : "SAM.Picker.exe could not be started. Check that the .NET 8 Desktop Runtime (x86) is installed.",
+                "Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
 
         private void Fail(string message)

@@ -211,7 +211,7 @@ namespace SAM.Core.Steam.Schema
             }
 
             foreach (var bits in stat.Children.Where(
-                b => string.Compare(b.Name, "bits", StringComparison.InvariantCultureIgnoreCase) == 0))
+                b => string.Equals(b.Name, "bits", StringComparison.OrdinalIgnoreCase) == true))
             {
                 if (bits.Valid == false || bits.Children == null)
                 {

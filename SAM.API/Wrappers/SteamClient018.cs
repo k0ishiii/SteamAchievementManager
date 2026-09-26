@@ -28,6 +28,27 @@ namespace SAM.API.Wrappers
 {
     public class SteamClient018 : NativeWrapper<ISteamClient018>
     {
+        /// <summary>
+        /// Binds a wrapper to an interface pointer Steam handed back, or yields
+        /// <see langword="null"/> when it handed back none -- which is how Steam answers an
+        /// interface version it does not provide. Mirrors <see cref="Steam.CreateInterface{TClass}"/>,
+        /// so the caller decides what a missing interface means instead of the wrapper failing
+        /// somewhere inside marshalling. Internal rather than private purely so tests can drive
+        /// it without a Steam client to hand them an address.
+        /// </summary>
+        internal static TClass Wrap<TClass>(IntPtr address)
+            where TClass : INativeWrapper, new()
+        {
+            if (address == IntPtr.Zero)
+            {
+                return default;
+            }
+
+            TClass result = new();
+            result.SetupFunctions(address);
+            return result;
+        }
+
         #region CreateSteamPipe
         [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
         private delegate int NativeCreateSteamPipe(IntPtr self);
@@ -106,9 +127,7 @@ namespace SAM.API.Wrappers
             {
                 var call = this.GetFunction<NativeGetISteamUser>(this.Functions.GetISteamUser);
                 IntPtr address = call(this.ObjectAddress, user, pipe, nativeVersion.Handle);
-                TClass result = new();
-                result.SetupFunctions(address);
-                return result;
+                return Wrap<TClass>(address);
             }
         }
         #endregion
@@ -131,9 +150,7 @@ namespace SAM.API.Wrappers
             {
                 var call = this.GetFunction<NativeGetISteamUserStats>(this.Functions.GetISteamUserStats);
                 IntPtr address = call(this.ObjectAddress, user, pipe, nativeVersion.Handle);
-                TClass result = new();
-                result.SetupFunctions(address);
-                return result;
+                return Wrap<TClass>(address);
             }
         }
         #endregion
@@ -156,9 +173,7 @@ namespace SAM.API.Wrappers
             {
                 var call = this.GetFunction<NativeGetISteamUtils>(this.Functions.GetISteamUtils);
                 IntPtr address = call(this.ObjectAddress, pipe, nativeVersion.Handle);
-                TClass result = new();
-                result.SetupFunctions(address);
-                return result;
+                return Wrap<TClass>(address);
             }
         }
         #endregion
@@ -181,9 +196,7 @@ namespace SAM.API.Wrappers
             {
                 var call = this.GetFunction<NativeGetISteamApps>(this.Functions.GetISteamApps);
                 IntPtr address = call(this.ObjectAddress, user, pipe, nativeVersion.Handle);
-                TClass result = new();
-                result.SetupFunctions(address);
-                return result;
+                return Wrap<TClass>(address);
             }
         }
         #endregion

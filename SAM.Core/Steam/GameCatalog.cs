@@ -91,7 +91,8 @@ namespace SAM.Core.Steam
             throw new InvalidOperationException("could not download the game list, and no cached copy is available");
         }
 
-        private static List<GameListEntry> TryParse(byte[] data)
+        /// <summary>Internal rather than private purely so it can be driven directly by tests without a network.</summary>
+        internal static List<GameListEntry> TryParse(byte[] data)
         {
             if (data == null || data.Length == 0)
             {

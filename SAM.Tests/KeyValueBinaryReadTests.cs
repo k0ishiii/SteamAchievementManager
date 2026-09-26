@@ -108,5 +108,96 @@ namespace SAM.Tests
 
             Assert.False(root.ReadAsBinary(stream));
         }
+
+        /// <summary>
+        /// Every possible truncation point, not just the tail. Cutting inside a four-byte value
+        /// or inside a name used to trip a Debug.Assert -- which terminates a debug build's whole
+        /// process -- and in a release build carried on with zero bytes standing in for data.
+        /// </summary>
+        [Fact]
+        public void TruncationAtAnyByteFailsCleanly()
+        {
+            var data = BuildNested(2);
+
+            for (var length = 0; length < data.Length; length++)
+            {
+                using MemoryStream stream = new(data[..length], false);
+                KeyValue root = new();
+
+                Assert.False(root.ReadAsBinary(stream), $"A stream cut to {length} of {data.Length} bytes parsed as valid.");
+            }
+        }
+
+        [Fact]
+        public void AnUnknownTypeByteFailsCleanly()
+        {
+            using MemoryStream stream = new(new byte[] { 0x42, (byte)'x', 0, (byte)KeyValueType.End }, false);
+            KeyValue root = new();
+
+            Assert.False(root.ReadAsBinary(stream));
+        }
+
+        [Fact]
+        public void EveryValueTypeRoundTripsThroughTheReader()
+        {
+            using MemoryStream stream = new();
+            stream.WriteByte((byte)KeyValueType.String);
+            WriteName(stream, "s");
+            WriteName(stream, "text");
+            stream.WriteByte((byte)KeyValueType.Int32);
+            WriteName(stream, "i");
+            stream.Write(BitConverter.GetBytes(-7), 0, 4);
+            stream.WriteByte((byte)KeyValueType.Float32);
+            WriteName(stream, "f");
+            stream.Write(BitConverter.GetBytes(2.25f), 0, 4);
+            stream.WriteByte((byte)KeyValueType.UInt64);
+            WriteName(stream, "u");
+            stream.Write(BitConverter.GetBytes(76561197960287930UL), 0, 8);
+            stream.WriteByte((byte)KeyValueType.Color);
+            WriteName(stream, "c");
+            stream.Write(BitConverter.GetBytes(0xFF00FF00u), 0, 4);
+            stream.WriteByte((byte)KeyValueType.End);
+            stream.Position = 0;
+
+            KeyValue root = new();
+            Assert.True(root.ReadAsBinary(stream));
+
+            Assert.Equal("text", root["s"].AsString(null));
+            Assert.Equal(-7, root["i"].AsInteger(0));
+            Assert.Equal(2.25f, root["f"].AsFloat(0f));
+            Assert.Equal(76561197960287930UL, (ulong)root["u"].Value);
+            Assert.Equal(0xFF00FF00u, (uint)root["c"].Value);
+        }
+
+        [Fact]
+        public void ARepeatedKeyResolvesToItsFirstOccurrence()
+        {
+            using MemoryStream stream = new();
+            stream.WriteByte((byte)KeyValueType.Int32);
+            WriteName(stream, "value");
+            stream.Write(BitConverter.GetBytes(1), 0, 4);
+            stream.WriteByte((byte)KeyValueType.Int32);
+            WriteName(stream, "VALUE");
+            stream.Write(BitConverter.GetBytes(2), 0, 4);
+            stream.WriteByte((byte)KeyValueType.End);
+            stream.Position = 0;
+
+            KeyValue root = new();
+            Assert.True(root.ReadAsBinary(stream));
+
+            Assert.Equal(1, root["value"].AsInteger(0));
+        }
+
+        [Fact]
+        public void AWideStringFailsCleanlyRatherThanBeingMisread()
+        {
+            using MemoryStream stream = new();
+            stream.WriteByte((byte)KeyValueType.WideString);
+            WriteName(stream, "w");
+            stream.WriteByte((byte)KeyValueType.End);
+            stream.Position = 0;
+
+            Assert.False(new KeyValue().ReadAsBinary(stream));
+        }
     }
 }

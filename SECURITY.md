@@ -2,13 +2,14 @@
 
 ## Supported Versions
 
-Security fixes are made against the current `8.1.x` line only. Earlier releases are no
+Security fixes are made against the current `8.2.x` line only. Earlier releases are no
 longer maintained and will not receive backported fixes; please upgrade before reporting
 an issue against them.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 8.1.x   | :white_check_mark: |
+| 8.2.x   | :white_check_mark: |
+| 8.1.x   | :x:                |
 | 8.0.x   | :x:                |
 | 7.x     | :x:                |
 | < 7.0   | :x:                |
@@ -53,8 +54,9 @@ filesystem path, a parser, a native call or a URL:
 - Values read from Steam's own config files are validated against the shape they are
   expected to have before being composed into a path, and are rejected rather than
   rewritten when they do not match.
-- Every file read that is influenced by external data is bounded by an explicit size limit
-  checked before the read, not after it.
+- Every file read and every download that is influenced by external data is bounded by an
+  explicit size limit, checked before the data is read or as it arrives — never after the
+  whole of it is already in memory.
 - Cache entries are content-addressed, so no external string reaches a cache path.
 - Parsers are bounded against unbounded nesting and memory growth, and reject malformed
   input rather than partially accepting it.
@@ -68,6 +70,29 @@ directory next in line — so a file of that name sitting in whatever directory 
 happened to be started from could have been run instead. The picker now resolves the manager
 to a full path and starts that, so no search takes place and the working directory is never
 consulted.
+
+8.2.0 is the result of a second full audit, and closes what it found:
+
+- **The other direction of the 8.1.0 fix.** Started on its own, the achievement manager hands
+  over to the picker, and it still named the picker by bare file name — in the 8.0.0 and
+  8.1.0 archive layout, a `SAM.Picker.exe` in the working directory or on `PATH` could have been
+  run instead. Both shells now resolve each other through the same code, to a full path beside
+  themselves or in a sibling folder, and never search.
+- **Downloads.** The HTTP client buffered a response body whole, with no size limit, before its
+  size was known — in a 32-bit process — and a server that sent headers and then stopped could
+  hold a download open indefinitely. Bodies are now capped at 32 MB, checked as they arrive, and
+  abandoned when the server stops making progress.
+- **Parser cost.** The binary schema reader grew its string buffer in fixed steps, so a single
+  very long string cost quadratic time: a crafted maximum-size schema was a hang, not a parse
+  failure. Growth is now geometric and every read is exact.
+- **Spreadsheet formulas in exported CSV (CWE-1236).** Achievement and statistic IDs come from
+  the game's schema and were written into CSV as-is; an ID shaped like a formula now carries a
+  leading apostrophe, so a spreadsheet shows it as text instead of evaluating it.
+- **Imports.** An unreadable value in a snapshot used to fall back to `false` or `0` — staging a
+  lock or a reset — and is now grounds for refusing the whole file.
+- **The Steam install path.** The registry value that everything else is composed from --
+  `steamclient.dll` above all — must now be a fully qualified path; a relative one would have
+  been resolved against the working directory.
 
 No verified vulnerability is currently known in the supported release. That is a statement
 about what has been found, not a claim that none exists — if you find one, the reporting

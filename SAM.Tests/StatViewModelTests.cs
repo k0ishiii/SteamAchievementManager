@@ -545,5 +545,173 @@ namespace SAM.Tests
 
             Assert.StartsWith("Only the game's own servers can set this statistic", rank.ConstraintSummary);
         }
+
+        private static FloatStatViewModel Distance(float value = 1f, float min = float.MinValue, float max = float.MaxValue)
+        {
+            return new FloatStatViewModel(
+                new FloatStatDefinition { Id = "distance", DisplayName = "Distance", MinValue = min, MaxValue = max },
+                value);
+        }
+
+        /// <summary>
+        /// NaN compares false against every bound, so "NaN" -- which float.TryParse accepts --
+        /// passed the range, increment-only and max-change checks alike and was staged as a
+        /// value to send to Steam.
+        /// </summary>
+        [Theory]
+        [InlineData("NaN")]
+        [InlineData("nan")]
+        public void AFloatEditorRejectsNaNEvenWithNoDeclaredLimits(string typed)
+        {
+            var distance = Distance();
+
+            distance.ValueText = typed;
+
+            Assert.True(distance.HasError);
+            Assert.Equal("Not a number.", distance.ValidationError);
+            Assert.False(distance.IsModified);
+            Assert.Equal(1f, distance.Value);
+        }
+
+        [Fact]
+        public void AFloatEditorRejectsAnInfinityEvenWhenTheSchemaBoundIsItselfInfinite()
+        {
+            // An infinite bound is what a Float32 schema node holding infinity produces; only
+            // the explicit check stands between it and an infinite value. The culture's own
+            // symbols are used because that is what the editor parses -- "∞" under ICU's en-US,
+            // not "Infinity" -- and 1e39 because it overflows a float to infinity on parse.
+            var typedValues = new[]
+            {
+                float.PositiveInfinity.ToString(CultureInfo.CurrentCulture),
+                float.NegativeInfinity.ToString(CultureInfo.CurrentCulture),
+                1e39.ToString("E0", CultureInfo.CurrentCulture),
+            };
+
+            foreach (var typed in typedValues)
+            {
+                var distance = Distance(min: float.NegativeInfinity, max: float.PositiveInfinity);
+
+                distance.ValueText = typed;
+
+                Assert.True(distance.HasError, $"\"{typed}\" was accepted.");
+                Assert.Equal("Must be a finite number.", distance.ValidationError);
+            }
+        }
+
+        [Fact]
+        public void RejectingANonFiniteValueKeepsAnEarlierValidEditStaged()
+        {
+            var distance = Distance(1f);
+
+            distance.ValueText = "2.5";
+            Assert.True(distance.IsModified);
+
+            distance.ValueText = "NaN";
+
+            Assert.True(distance.HasError);
+            Assert.True(distance.IsModified);
+            Assert.Equal(2.5f, distance.Value);
+        }
+
+        /// <summary>
+        /// The editor parses in the current culture, so an imported value has to be written in
+        /// it too. Formatted invariantly, "1.5" failed to parse on an Italian system and every
+        /// fractional value in an imported snapshot came up as an error.
+        /// </summary>
+        [Theory]
+        [InlineData("it-IT")]
+        [InlineData("de-DE")]
+        [InlineData("fr-FR")]
+        [InlineData("en-US")]
+        public void AnImportedFloatIsStagedInTheEditorsOwnCulture(string culture)
+        {
+            using (new CultureScope(culture))
+            {
+                var distance = Distance(1f);
+
+                distance.StageImportedValue(1234.5);
+
+                Assert.False(distance.HasError, distance.ValidationError);
+                Assert.True(distance.IsModified);
+                Assert.Equal(1234.5f, distance.Value);
+                Assert.Equal(1234.5f.ToString(CultureInfo.CurrentCulture), distance.ValueText);
+            }
+        }
+
+        [Fact]
+        public void AnImportedFloatIsShownAsTheFloatItBecomesNotAsTheLongerDouble()
+        {
+            using (new CultureScope("en-US"))
+            {
+                var distance = Distance(1f);
+
+                // 0.1f widened to double is 0.100000001490116...; the editor holds a float, so
+                // it should show the float's own shortest text.
+                distance.StageImportedValue(0.1f);
+
+                Assert.Equal("0.1", distance.ValueText);
+                Assert.Equal(0.1f, distance.Value);
+            }
+        }
+
+        [Theory]
+        [InlineData(42.4, "42")]
+        [InlineData(42.6, "43")]
+        [InlineData(-7.0, "-7")]
+        public void AnImportedIntegerIsRoundedToTheNearestWholeNumber(double imported, string expected)
+        {
+            using (new CultureScope("it-IT"))
+            {
+                IntegerStatViewModel kills = new(new IntegerStatDefinition { Id = "kills", MinValue = int.MinValue, MaxValue = int.MaxValue }, 0);
+
+                kills.StageImportedValue(imported);
+
+                Assert.Equal(expected, kills.ValueText);
+                Assert.False(kills.HasError);
+            }
+        }
+
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(1e30)]
+        [InlineData(3e9)]
+        public void AnImportedIntegerNoIntCanHoldIsAValidationErrorNotAWrappedNumber(double imported)
+        {
+            IntegerStatViewModel kills = new(new IntegerStatDefinition { Id = "kills", MinValue = int.MinValue, MaxValue = int.MaxValue }, 5);
+
+            kills.StageImportedValue(imported);
+
+            Assert.True(kills.HasError);
+            Assert.Equal(5, kills.Value);
+        }
+
+        [Fact]
+        public void RestoreStoredWritesTheLastConfirmedValueNotThePendingOne()
+        {
+            FakeStats steam = new();
+            steam.SeedInt("kills", 7);
+            steam.SeedFloat("distance", 1.5f);
+
+            IntegerStatViewModel kills = new(new IntegerStatDefinition { Id = "kills", MinValue = 0, MaxValue = 100 }, 7);
+            var distance = Distance(1.5f);
+
+            kills.ValueText = "50";
+            distance.ValueText = (9.25f).ToString(CultureInfo.CurrentCulture);
+            Assert.True(kills.Store(steam));
+            Assert.True(distance.Store(steam));
+            Assert.Equal(50, steam.IntegerStat("kills"));
+            Assert.Equal(9.25f, steam.FloatStat("distance"));
+
+            Assert.True(kills.RestoreStored(steam));
+            Assert.True(distance.RestoreStored(steam));
+
+            Assert.Equal(7, steam.IntegerStat("kills"));
+            Assert.Equal(1.5f, steam.FloatStat("distance"));
+
+            // Restoring Steam's copy does not discard the edit on screen.
+            Assert.True(kills.IsModified);
+            Assert.Equal(50, kills.Value);
+        }
     }
 }

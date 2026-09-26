@@ -24,11 +24,27 @@ using System.Runtime.InteropServices;
 
 namespace SAM.API.Types
 {
-    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    /// <summary>
+    /// <c>UserStatsReceived_t</c>, laid out exactly as Steam lays it out on Windows.
+    /// </summary>
+    /// <remarks>
+    /// Steam declares its callback structures under <c>#pragma pack(push, 8)</c> on Windows, so
+    /// the 64-bit steam id that follows the 32-bit result is aligned to 8: it sits at offset
+    /// 16, not 12, and the whole structure is 24 bytes. The <c>Pack = 1</c> declaration this
+    /// replaces read the first two fields correctly -- which is all the application uses -- but
+    /// put <see cref="SteamIdUser"/> four bytes early, where it picked up the padding and only
+    /// half of the real id.
+    /// </remarks>
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
     public struct UserStatsReceived
     {
+        [FieldOffset(0)]
         public ulong GameId;
+
+        [FieldOffset(8)]
         public int Result;
+
+        [FieldOffset(16)]
         public ulong SteamIdUser;
     }
 }

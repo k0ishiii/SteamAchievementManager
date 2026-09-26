@@ -131,5 +131,96 @@ namespace SAM.Tests
 
             Assert.Null(kv);
         }
+
+        /// <summary>
+        /// Valve's own reader resolves a repeated key to its first occurrence. The indexer used
+        /// SingleOrDefault, which threw on any duplicate and failed the whole lookup over it.
+        /// </summary>
+        [Fact]
+        public void ARepeatedKeyResolvesToItsFirstOccurrenceInsteadOfThrowing()
+        {
+            var kv = KeyValue.ParseText("\"root\"\n{\n\t\"name\"\t\"first\"\n\t\"NAME\"\t\"second\"\n}\n");
+
+            Assert.NotNull(kv);
+            Assert.Equal("first", kv["root"]["name"].AsString(null));
+            Assert.Equal("first", kv["root"]["Name"].AsString(null));
+        }
+
+        /// <summary>
+        /// Steam writes numbers with a period whatever the user's regional settings. Read through
+        /// an Italian, German or French culture -- where the period groups thousands -- "0.5"
+        /// used to come back as 5 and "100.5" as 1005.
+        /// </summary>
+        [Theory]
+        [InlineData("it-IT")]
+        [InlineData("de-DE")]
+        [InlineData("fr-FR")]
+        [InlineData("en-US")]
+        public void NumbersAreReadTheWayValveWritesThemWhateverTheCurrentCulture(string culture)
+        {
+            var kv = KeyValue.ParseText(
+                "\"stat\"\n{\n\t\"min\"\t\"0.5\"\n\t\"max\"\t\"100.5\"\n\t\"big\"\t\"1234.25\"\n" +
+                "\t\"count\"\t\"-42\"\n\t\"flag\"\t\"1\"\n\t\"grouped\"\t\"1,000\"\n}\n");
+            Assert.NotNull(kv);
+
+            using (new CultureScope(culture))
+            {
+                var stat = kv["stat"];
+                Assert.Equal(0.5f, stat["min"].AsFloat(float.NaN));
+                Assert.Equal(100.5f, stat["max"].AsFloat(float.NaN));
+                Assert.Equal(1234.25f, stat["big"].AsFloat(float.NaN));
+                Assert.Equal(-42, stat["count"].AsInteger(0));
+                Assert.True(stat["flag"].AsBoolean(false));
+
+                // Not a number Valve would write, so it falls back rather than being read as a
+                // thousand in one culture and as one in another.
+                Assert.Equal(-1, stat["grouped"].AsInteger(-1));
+            }
+        }
+
+        [Fact]
+        public void LoadAsTextReadsAFileSteamStillHasOpenForWriting()
+        {
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sam-kv-" + System.Guid.NewGuid().ToString("N") + ".vdf");
+            try
+            {
+                System.IO.File.WriteAllText(path, _Sample);
+
+                // Held open for writing, the way a process rewriting the file would hold it. A
+                // reader asking for FileShare.Read only is refused outright here.
+                using (new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite))
+                {
+                    var kv = KeyValue.LoadAsText(path);
+
+                    Assert.NotNull(kv);
+                    Assert.Equal("Example Person", kv["users"]["76561197960287930"]["PersonaName"].AsString(null));
+                }
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void LoadAsTextSkipsAByteOrderMarkAndReportsAMissingFileAsNull()
+        {
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sam-kv-" + System.Guid.NewGuid().ToString("N") + ".vdf");
+            try
+            {
+                System.IO.File.WriteAllText(path, _Sample, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+                var kv = KeyValue.LoadAsText(path);
+
+                Assert.NotNull(kv);
+                Assert.Equal("users", kv.Children[0].Name);
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+
+            Assert.Null(KeyValue.LoadAsText(path));
+        }
     }
 }

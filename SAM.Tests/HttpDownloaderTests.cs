@@ -117,5 +117,207 @@ namespace SAM.Tests
             Assert.Null(result.Data);
             Assert.False(result.IsTransientFailure);
         }
+
+        /// <summary>
+        /// A loopback responder that reads the request headers and then hands the raw stream to
+        /// <paramref name="respond"/>, for responses the one-shot server above cannot shape: a
+        /// chunked body, a body that stalls part-way through.
+        /// </summary>
+        private static Uri StartServer(Func<NetworkStream, Task> respond)
+        {
+            TcpListener listener = new(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    using var stream = client.GetStream();
+
+                    var buffer = new byte[8192];
+                    var received = "";
+                    while (received.Contains("\r\n\r\n") == false)
+                    {
+                        var read = await stream.ReadAsync(buffer).ConfigureAwait(false);
+                        if (read <= 0)
+                        {
+                            return;
+                        }
+                        received += Encoding.ASCII.GetString(buffer, 0, read);
+                    }
+
+                    await respond(stream).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // The client giving up on a stalled response tears the connection down
+                    // under this; that is the outcome being tested, not a failure.
+                }
+                finally
+                {
+                    listener.Stop();
+                }
+            });
+
+            return new Uri($"http://127.0.0.1:{port}/");
+        }
+
+        private static Task WriteAsciiAsync(NetworkStream stream, string text) =>
+            stream.WriteAsync(Encoding.ASCII.GetBytes(text)).AsTask();
+
+        [Fact]
+        public async Task ABodyExactlyAtTheLimitIsAccepted()
+        {
+            var payload = new string('x', 1024);
+            var uri = StartOneShotServer(200, "OK", payload);
+
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 1024, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.NotNull(result.Data);
+            Assert.Equal(1024, result.Data.Length);
+        }
+
+        /// <summary>
+        /// A body the server itself declares too large is refused before any of it is read, and
+        /// refused for good: asking again will not make it smaller.
+        /// </summary>
+        [Fact]
+        public async Task ABodyAdvertisedOverTheLimitIsAPermanentFailure()
+        {
+            var uri = StartOneShotServer(200, "OK", new string('x', 4096));
+
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 1024, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.Null(result.Data);
+            Assert.False(result.IsTransientFailure);
+        }
+
+        /// <summary>
+        /// A chunked response carries no length up front, which is exactly the case where
+        /// buffering the whole body first -- what ReadAsByteArrayAsync did -- let a server decide
+        /// how much memory a 32-bit process would spend on it.
+        /// </summary>
+        [Fact]
+        public async Task AChunkedBodyThatGrowsPastTheLimitIsCutOffAndRefused()
+        {
+            var uri = StartServer(async stream =>
+            {
+                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+                var chunk = new string('y', 1000);
+                for (var i = 0; i < 8; i++)
+                {
+                    await WriteAsciiAsync(stream, $"{chunk.Length:X}\r\n{chunk}\r\n");
+                }
+                await WriteAsciiAsync(stream, "0\r\n\r\n");
+            });
+
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.Null(result.Data);
+            Assert.False(result.IsTransientFailure);
+        }
+
+        [Fact]
+        public async Task AChunkedBodyWithinTheLimitIsReassembledWhole()
+        {
+            var uri = StartServer(async stream =>
+            {
+                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+                await WriteAsciiAsync(stream, "5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n");
+            });
+
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromSeconds(30), CancellationToken.None);
+
+            Assert.Equal("hello world", Encoding.ASCII.GetString(result.Data));
+        }
+
+        /// <summary>
+        /// Headers, a little of the body, then nothing. HttpClient's own timeout stops covering a
+        /// streamed response once the headers are in, and the body read took no token, so this
+        /// used to hang for as long as the server kept the connection open -- holding the
+        /// network slot the download was using the whole time.
+        /// </summary>
+        [Fact]
+        public async Task ABodyThatStallsPartWayThroughTimesOutAsATransientFailure()
+        {
+            using var release = new SemaphoreSlim(0);
+            var uri = StartServer(async stream =>
+            {
+                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n0123456789");
+                await release.WaitAsync(TimeSpan.FromSeconds(30));
+            });
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromMilliseconds(500), CancellationToken.None);
+            watch.Stop();
+            release.Release();
+
+            Assert.Null(result.Data);
+            Assert.True(result.IsTransientFailure);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"Took {watch.Elapsed} to give up on a stalled body.");
+        }
+
+        /// <summary>
+        /// The idle deadline restarts with every chunk, so a slow download that keeps making
+        /// progress completes even when it takes longer in total than the deadline itself.
+        /// </summary>
+        [Fact]
+        public async Task ASlowButSteadyBodyIsNotMistakenForAStalledOne()
+        {
+            var uri = StartServer(async stream =>
+            {
+                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n");
+                for (var i = 0; i < 10; i++)
+                {
+                    await Task.Delay(150);
+                    await WriteAsciiAsync(stream, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    await stream.FlushAsync();
+                }
+            });
+
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromMilliseconds(1000), CancellationToken.None);
+
+            Assert.Equal("0123456789", Encoding.ASCII.GetString(result.Data));
+        }
+
+        [Fact]
+        public async Task CancellationDuringTheBodyPropagatesRatherThanBeingSwallowed()
+        {
+            using var release = new SemaphoreSlim(0);
+            var uri = StartServer(async stream =>
+            {
+                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n01234");
+                await release.WaitAsync(TimeSpan.FromSeconds(30));
+            });
+
+            using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(300));
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromSeconds(30), cts.Token));
+            release.Release();
+        }
+
+        /// <summary>
+        /// "Try" means it: an address the HTTP stack will not even send used to escape as an
+        /// InvalidOperationException, straight past a caller that only expected a result.
+        /// </summary>
+        [Fact]
+        public async Task ARelativeAddressIsAPermanentFailureRatherThanAnException()
+        {
+            var result = await HttpDownloader.TryGetBytesAsync(new Uri("images/capsule.jpg", UriKind.Relative), CancellationToken.None);
+
+            Assert.Null(result.Data);
+            Assert.False(result.IsTransientFailure);
+        }
+
+        [Fact]
+        public async Task AnUnsupportedSchemeIsAFailureRatherThanAnException()
+        {
+            var result = await HttpDownloader.TryGetBytesAsync(new Uri("ftp://127.0.0.1/file.bin"), CancellationToken.None);
+
+            Assert.Null(result.Data);
+        }
     }
 }

@@ -38,6 +38,14 @@ namespace SAM.API
 
         public void SetupFunctions(IntPtr objectAddress)
         {
+            // Steam answers an interface version it does not provide with a null pointer.
+            // Reading a vtable through it would surface as a NullReferenceException from deep
+            // inside marshalling, which says nothing about what actually went wrong.
+            if (objectAddress == IntPtr.Zero)
+            {
+                throw new ArgumentException("Steam did not provide this interface.", nameof(objectAddress));
+            }
+
             this.ObjectAddress = objectAddress;
 
             var iface = (NativeClass)Marshal.PtrToStructure(
@@ -49,14 +57,25 @@ namespace SAM.API
                 typeof(TNativeFunctions));
         }
 
-        private readonly Dictionary<IntPtr, Delegate> _FunctionCache = new();
+        /// <summary>
+        /// Marshalled delegates, keyed by the function they call <em>and</em> the signature they
+        /// call it with.
+        /// </summary>
+        /// <remarks>
+        /// Keyed by the pointer alone, two vtable slots sharing one implementation -- which the
+        /// linker's identical-code folding produces routinely for small stubs -- would hand the
+        /// second caller the first caller's delegate, of a different type, and the cast in
+        /// <see cref="GetFunction{TDelegate}"/> would throw.
+        /// </remarks>
+        private readonly Dictionary<(IntPtr Pointer, Type Signature), Delegate> _FunctionCache = new();
 
         protected Delegate GetDelegate<TDelegate>(IntPtr pointer)
         {
-            if (this._FunctionCache.TryGetValue(pointer, out var function) == false)
+            var key = (pointer, typeof(TDelegate));
+            if (this._FunctionCache.TryGetValue(key, out var function) == false)
             {
                 function = Marshal.GetDelegateForFunctionPointer(pointer, typeof(TDelegate));
-                this._FunctionCache[pointer] = function;
+                this._FunctionCache[key] = function;
             }
             return function;
         }

@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Version](https://img.shields.io/badge/version-8.1.0-blue.svg)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-340%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-8.2.0-blue.svg)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/tests-519%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![License: zlib](https://img.shields.io/badge/License-zlib-lightgrey.svg)](LICENSE.txt)
 [![Steam API](https://img.shields.io/badge/Steam-API%20compatible-1b2838?logo=steam)](https://partner.steamgames.com/)
 
@@ -38,7 +38,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Legacy vs. Modern
 
-| | Legacy SAM (2008, WinForms) | SAM 8.1.0 (this project) |
+| | Legacy SAM (2008, WinForms) | SAM 8.2.0 (this project) |
 | --- | --- | --- |
 | **Framework** | .NET Framework 3.5, WinForms | .NET 8, WPF, C# 12 |
 | **UI** | Standard light-themed WinForms controls | Dark-themed WPF UI, virtualized card/row lists, keyboard shortcuts and access keys, screen-reader labels |
@@ -100,8 +100,8 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 1. Download the release archive — `SteamAchievementManager-<version>-win-x86.zip`.
 2. Extract **the whole archive**, keeping its files together in one folder, anywhere
-   **outside** your Steam installation folder. SAM refuses to run from inside it, so that it
-   can never be mistaken for part of Steam itself.
+   **outside** your Steam installation folder. SAM refuses to run from the Steam folder itself,
+   so that it can never be mistaken for part of Steam.
 3. Install the [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0)
    if you do not already have it — the **x86** build, for the reason above. The archive is
    **not** self-contained: it carries the application, not a copy of .NET.
@@ -110,9 +110,17 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 > [!IMPORTANT]
 > Keep `SAM.Picker.exe` and `SAM.Game.exe` together. The archive puts them in one folder, and
-> the picker also recognises the older layout that gave each a folder of its own — but
-> extracting only one of the two, or moving them apart afterwards, leaves the picker unable to
-> open a game.
+> each also recognises the older layout that gave each a folder of its own — but extracting
+> only one of the two, or moving them apart afterwards, leaves the picker unable to open a game.
+> Neither ever looks for the other anywhere else: not in the working directory, not on `PATH`.
+
+Each release also ships a `.sha256` file beside the archive. To check a download:
+
+```powershell
+(Get-FileHash .\SteamAchievementManager-8.2.0-win-x86.zip -Algorithm SHA256).Hash
+```
+
+and compare the result with the first field of the `.sha256` file (or run `sha256sum -c` on it).
 
 You can run SAM from any folder and from any working directory — a shortcut, a terminal
 somewhere else, or a double-click from Explorer all behave the same.
@@ -143,10 +151,11 @@ Steam's confirmation before reporting anything as saved.
 current values. Values are validated as you type against the rules the game declared; a
 statistic the game reserves for its own servers is shown but cannot be edited.
 
-**Snapshots.** *Export snapshot* writes the achievements and statistics currently on screen
-to a JSON or CSV file. *Import snapshot* stages a previously exported file for review —
-imported values are staged, never stored directly, and a snapshot taken for a different game
-is refused.
+**Snapshots.** *Export snapshot* (under *More actions*) writes the achievements and statistics
+currently on screen to a JSON or CSV file; a CSV is safe to open in a spreadsheet, since an ID
+that looks like a formula is written as text. *Import snapshot* stages a previously exported
+file for review — imported values are staged, never stored directly, a snapshot taken for a
+different game is refused, and so is a file with any value that cannot be read exactly.
 
 > [!NOTE]
 > Achievements Steam marks as protected cannot be changed by any third-party tool, including
@@ -165,7 +174,24 @@ dotnet test SAM.sln
 `dotnet build SAM.sln -t:Rebuild` forces a full rebuild of every project (Debug and Release
 are both expected to complete with 0 warnings and 0 errors). Building requires the .NET 8
 SDK and, because of the x86 platform requirement above, a Windows machine — the solution
-cannot be built on Linux or macOS.
+cannot be built on Linux or macOS. Running the tests also needs the **x86** .NET 8 runtime:
+the test host loads both shells, so it is a 32-bit process too.
+
+The tests never talk to Steam. Everything that would reach the Steam client is replaced by
+fakes, so running the suite cannot change anything on your account.
+
+To build a release package without publishing anything:
+
+```powershell
+./release.ps1 -PackageOnly
+```
+
+This builds and tests both configurations, publishes both shells for `win-x86`, and writes
+`release-assets/SteamAchievementManager-<version>-win-x86.zip` with its `.sha256` checksum —
+after checking that the archive holds exactly the expected files, that every binary is x86 and
+stamped with the release version, and that both shells ship identical shared assemblies.
+Without `-PackageOnly` it goes on, after an explicit confirmation, to commit, tag, push and
+create the GitHub release.
 
 ## Project Structure
 
@@ -176,7 +202,7 @@ cannot be built on Linux or macOS.
 | **SAM.UI** | The shared WPF layer: the dark theme, custom controls (`VirtualizingWrapPanel`, `CachedImage`, `NotificationBanner`), value converters, and the in-memory image cache. |
 | **SAM.Picker** | The game-picker shell — lists owned games and launches `SAM.Game` for the one you choose. Application entry point. |
 | **SAM.Game** | The achievement & statistics manager shell for a single game. Application entry point. |
-| **SAM.Tests** | The xunit test suite — 340 tests covering the view models, caching, native string handling, and the WPF controls. |
+| **SAM.Tests** | The xunit test suite — 519 tests covering the view models, caching, parsing, the interop layer's contracts, the launchers, and the WPF controls and bindings. |
 
 ## Security
 

@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -202,7 +203,15 @@ namespace SAM.UI.Imaging
             }
             catch (NotSupportedException)
             {
-                // WPF reports an unrecognised or corrupt codec payload this way.
+                // WPF reports an unrecognised codec payload this way.
+                return null;
+            }
+            catch (FormatException)
+            {
+                // And a recognised but damaged one -- a truncated PNG or JPEG -- as a
+                // FileFormatException, which derives from FormatException rather than from
+                // either of the two above. Letting it escape skipped the invalidation below, so
+                // the damaged entry stayed on disk and failed again on every single request.
                 return null;
             }
             catch (ArgumentException)
@@ -215,6 +224,11 @@ namespace SAM.UI.Imaging
             }
             catch (OverflowException)
             {
+                return null;
+            }
+            catch (ExternalException)
+            {
+                // A failure the imaging codecs report as a raw HRESULT.
                 return null;
             }
         }

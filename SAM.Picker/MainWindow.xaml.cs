@@ -196,7 +196,16 @@ namespace SAM.Picker
                 return;
             }
 
-            this._Library.AddGameCommand.Execute(this._AddGameBox.Text);
+            // Through CanExecute, like the button beside the box and every other command route
+            // in this window. Pressing Enter used to execute it unconditionally -- mid-refresh,
+            // where it cleared the library out from under the ownership scan still filling it,
+            // or after Steam had gone, where it queried a pipe that could no longer answer.
+            var text = this._AddGameBox.Text;
+            if (this._Library.AddGameCommand.CanExecute(text) == true)
+            {
+                this._Library.AddGameCommand.Execute(text);
+            }
+
             e.Handled = true;
         }
 

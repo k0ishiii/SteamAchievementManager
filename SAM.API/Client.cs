@@ -77,16 +77,35 @@ namespace SAM.API
                 throw new ClientInitializeException(ClientInitializeFailure.ConnectToGlobalUser, "failed to connect to global user");
             }
 
-            this.SteamUtils = this.SteamClient.GetSteamUtils004(this._Pipe);
+            this.SteamUtils = RequireInterface(this.SteamClient.GetSteamUtils004(this._Pipe), "ISteamUtils005");
             if (appId > 0 && this.SteamUtils.GetAppId() != (uint)appId)
             {
                 throw new ClientInitializeException(ClientInitializeFailure.AppIdMismatch, "appID mismatch");
             }
 
-            this.SteamUser = this.SteamClient.GetSteamUser012(this._User, this._Pipe);
-            this.SteamUserStats = this.SteamClient.GetSteamUserStats013(this._User, this._Pipe);
-            this.SteamApps001 = this.SteamClient.GetSteamApps001(this._User, this._Pipe);
-            this.SteamApps008 = this.SteamClient.GetSteamApps008(this._User, this._Pipe);
+            this.SteamUser = RequireInterface(this.SteamClient.GetSteamUser012(this._User, this._Pipe), "ISteamUser012");
+            this.SteamUserStats = RequireInterface(this.SteamClient.GetSteamUserStats013(this._User, this._Pipe), "ISteamUserStats013");
+            this.SteamApps001 = RequireInterface(this.SteamClient.GetSteamApps001(this._User, this._Pipe), "ISteamApps001");
+            this.SteamApps008 = RequireInterface(this.SteamClient.GetSteamApps008(this._User, this._Pipe), "ISteamApps008");
+        }
+
+        /// <summary>
+        /// Turns an interface Steam declined to provide into the same typed failure every other
+        /// initialisation step reports, so the shell can explain it. Left unchecked, the first
+        /// call through it would be a <see cref="NullReferenceException"/> -- one the shells'
+        /// startup did not expect, and which used to leave the process running with no window.
+        /// Internal rather than private purely so it can be tested without initialising against
+        /// a real Steam client.
+        /// </summary>
+        internal static TInterface RequireInterface<TInterface>(TInterface value, string name)
+            where TInterface : class
+        {
+            if (value == null)
+            {
+                throw new ClientInitializeException(ClientInitializeFailure.GetInterface, "failed to get " + name);
+            }
+
+            return value;
         }
 
         /// <summary>

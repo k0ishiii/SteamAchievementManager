@@ -55,11 +55,24 @@ namespace SAM.Tests
                 WpfTestFixture.Pump();
 
                 Assert.True(handled);
-                Assert.True(searchBox.IsKeyboardFocused);
+                AssertFocusMovedTo(window, searchBox);
 
                 window.Close();
                 WpfTestFixture.Pump();
             });
+        }
+
+        /// <summary>
+        /// Checks the window's own focused element -- logical focus, which is what the shortcut
+        /// sets -- rather than keyboard focus. Keyboard focus follows logical focus only while
+        /// the window is the foreground window, which a test on a shared desktop, or on a CI
+        /// runner with no interactive one, cannot count on; asserting it made these tests fail
+        /// whenever anything else happened to be in front.
+        /// </summary>
+        private static void AssertFocusMovedTo(Window window, TextBox searchBox)
+        {
+            Assert.Same(searchBox, FocusManager.GetFocusedElement(window));
+            Assert.True(searchBox.IsFocused);
         }
 
         [Fact]
@@ -145,7 +158,7 @@ namespace SAM.Tests
                 WpfTestFixture.Pump();
 
                 Assert.True(handled);
-                Assert.True(searchBox.IsKeyboardFocused);
+                AssertFocusMovedTo(window, searchBox);
 
                 window.Close();
                 WpfTestFixture.Pump();

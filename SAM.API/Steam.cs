@@ -58,9 +58,52 @@ namespace SAM.API
 
         private static IntPtr _Handle = IntPtr.Zero;
 
+        /// <summary>
+        /// Where Steam is installed, as its installer recorded it, or <see langword="null"/> when
+        /// there is no value this process can safely use. Never throws.
+        /// </summary>
+        /// <remarks>
+        /// Every caller treats a missing install as "Steam is not there", so a registry that
+        /// cannot be read at all is folded into that same answer rather than being allowed to
+        /// escape from application startup.
+        /// </remarks>
         public static string GetInstallPath()
         {
-            return (string)Registry.GetValue(@"HKEY_LOCAL_MACHINE\Software\Valve\Steam", "InstallPath", null);
+            object value;
+            try
+            {
+                value = Registry.GetValue(@"HKEY_LOCAL_MACHINE\Software\Valve\Steam", "InstallPath", null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            return NormalizeInstallPath(value);
+        }
+
+        /// <summary>
+        /// Accepts a raw registry value as an install path only when it is a fully qualified
+        /// directory. Internal rather than private purely so it can be driven by tests without
+        /// touching the registry.
+        /// </summary>
+        /// <remarks>
+        /// A value of any other registry type is not a path at all; the direct cast this used to
+        /// be threw <see cref="InvalidCastException"/> straight out of startup. A relative value is
+        /// refused for a sharper reason: everything downstream composes this into a file to load
+        /// or read -- <c>steamclient.dll</c> above all -- and a relative path resolves against
+        /// whatever the current working directory happens to be, which is exactly the kind of
+        /// search the rest of the application goes out of its way never to depend on.
+        /// </remarks>
+        internal static string NormalizeInstallPath(object value)
+        {
+            var path = value as string;
+            if (string.IsNullOrWhiteSpace(path) == true)
+            {
+                return null;
+            }
+
+            return Path.IsPathFullyQualified(path) == true ? path : null;
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)]

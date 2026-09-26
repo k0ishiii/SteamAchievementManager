@@ -22,8 +22,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,6 +50,20 @@ namespace SAM.Core.Steam
 
         public List<KeyValue> Children = null;
 
+        /// <summary>
+        /// The first child named <paramref name="key"/>, compared case-insensitively, or an
+        /// invalid node when there is none.
+        /// </summary>
+        /// <remarks>
+        /// First match, not the only match: Valve's own reader resolves a repeated key to the
+        /// first one and carries on, so a file Steam itself reads without complaint must not
+        /// make this throw. The <c>SingleOrDefault</c> this replaces raised
+        /// <see cref="InvalidOperationException"/> on any duplicate, failing a whole schema load
+        /// over one repeated name -- and it scanned every sibling on every lookup even when the
+        /// first one matched. The comparison is ordinal for the same reason: Valve compares key
+        /// names byte-wise, and a culture-aware comparison is both slower and able to equate
+        /// names Steam treats as distinct.
+        /// </remarks>
         public KeyValue this[string key]
         {
             get
@@ -59,15 +73,15 @@ namespace SAM.Core.Steam
                     return _Invalid;
                 }
 
-                var child = this.Children.SingleOrDefault(
-                    c => string.Compare(c.Name, key, StringComparison.InvariantCultureIgnoreCase) == 0);
-
-                if (child == null)
+                foreach (var child in this.Children)
                 {
-                    return _Invalid;
+                    if (string.Equals(child.Name, key, StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        return child;
+                    }
                 }
 
-                return child;
+                return _Invalid;
             }
         }
 
@@ -98,7 +112,7 @@ namespace SAM.Core.Steam
                 case KeyValueType.String:
                 case KeyValueType.WideString:
                 {
-                    return int.TryParse((string)this.Value, out int value) == false
+                    return TryParseInteger((string)this.Value, out int value) == false
                         ? defaultValue
                         : value;
                 }
@@ -134,7 +148,7 @@ namespace SAM.Core.Steam
                 case KeyValueType.String:
                 case KeyValueType.WideString:
                 {
-                    return float.TryParse((string)this.Value, out float value) == false
+                    return float.TryParse((string)this.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) == false
                         ? defaultValue
                         : value;
                 }
@@ -170,7 +184,7 @@ namespace SAM.Core.Steam
                 case KeyValueType.String:
                 case KeyValueType.WideString:
                 {
-                    return int.TryParse((string)this.Value, out int value) == false
+                    return TryParseInteger((string)this.Value, out int value) == false
                         ? defaultValue
                         : value != 0;
                 }
@@ -192,6 +206,22 @@ namespace SAM.Core.Steam
             }
 
             return defaultValue;
+        }
+
+        /// <summary>
+        /// Parses a number the way Valve wrote it, whatever this machine's regional settings are.
+        /// </summary>
+        /// <remarks>
+        /// Steam writes numbers with a period for the decimal separator on every system. The
+        /// culture-sensitive overloads these readers used before read that text through the
+        /// user's own culture instead, and on a machine set to Italian, German, French and many
+        /// others -- where the period is the thousands separator -- a float stat's "0.5" parsed
+        /// as 5 and "100.5" as 1005, silently corrupting the limits every edit is validated
+        /// against.
+        /// </remarks>
+        private static bool TryParseInteger(string text, out int value)
+        {
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
         }
 
         public override string ToString()
@@ -379,17 +409,27 @@ namespace SAM.Core.Steam
         {
             try
             {
-                // Measured before reading, not after. The check used to sit below the read, so
-                // the whole file was already in memory by the time its size was judged -- which
-                // made the limit a report rather than a bound, on a file this application does
-                // not write.
-                FileInfo info = new(path);
-                if (info.Exists == false || info.Length > _MaximumSchemaLength)
+                // Measured before reading, not after, and on the same handle the read then uses:
+                // measuring through a separate FileInfo left a window for the file to grow
+                // between the check and a ReadAllBytes that would have read however much was
+                // there by then. The handle shares write access too, so a read that happens to
+                // coincide with Steam rewriting the file is not refused with a sharing violation.
+                byte[] bytes;
+                using (FileStream stream = new(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete))
                 {
-                    return null;
-                }
+                    var length = stream.Length;
+                    if (length > _MaximumSchemaLength)
+                    {
+                        return null;
+                    }
 
-                var bytes = File.ReadAllBytes(path);
+                    bytes = new byte[length];
+                    stream.ReadExactly(bytes);
+                }
 
                 // Encoding.UTF8.GetString does not strip a byte-order mark on its own; left
                 // in place it would otherwise tokenize as a bogus leading value.

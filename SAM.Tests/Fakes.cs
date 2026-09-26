@@ -16,6 +16,9 @@ namespace SAM.Tests
 
         public int OwnershipQueryCount;
 
+        /// <summary>Runs on every ownership query, for a test that needs something to happen mid-scan.</summary>
+        public Action<uint> OwnershipQueried;
+
         public string CurrentLanguage { get; set; } = "english";
 
         public bool IsConnected { get; private set; } = true;
@@ -47,6 +50,7 @@ namespace SAM.Tests
         public bool OwnsApp(uint appId)
         {
             this.OwnershipQueryCount++;
+            this.OwnershipQueried?.Invoke(appId);
             return this._Owned.Contains(appId);
         }
 
@@ -89,6 +93,22 @@ namespace SAM.Tests
 
         public readonly List<string> StoredAchievements = new();
         public readonly List<string> StoredStats = new();
+
+        /// <summary>
+        /// Every achievement write that went through, in order, with the state written --
+        /// including any that put a previous value back. <see cref="StoredAchievements"/> only
+        /// records which ids were touched; this records what each was set to.
+        /// </summary>
+        public readonly List<(string Id, bool Value)> AchievementWrites = new();
+
+        /// <summary>The same record for statistic writes, integer and float alike.</summary>
+        public readonly List<(string Id, double Value)> StatWrites = new();
+
+        /// <summary>Achievement ids whose write is refused, for a batch that fails part-way through.</summary>
+        public readonly HashSet<string> RefusedAchievementIds = new();
+
+        /// <summary>Statistic ids whose write is refused, for a batch that fails part-way through.</summary>
+        public readonly HashSet<string> RefusedStatIds = new();
 
         public bool StoreSucceeds = true;
         public bool SetAchievementSucceeds = true;
@@ -186,12 +206,13 @@ namespace SAM.Tests
 
         public bool SetAchievement(string id, bool isAchieved)
         {
-            if (this.SetAchievementSucceeds == false)
+            if (this.SetAchievementSucceeds == false || this.RefusedAchievementIds.Contains(id) == true)
             {
                 return false;
             }
             this._Achievements[id] = isAchieved;
             this.StoredAchievements.Add(id);
+            this.AchievementWrites.Add((id, isAchieved));
             return true;
         }
 
@@ -201,15 +222,25 @@ namespace SAM.Tests
 
         public bool SetIntegerStat(string id, int value)
         {
+            if (this.RefusedStatIds.Contains(id) == true)
+            {
+                return false;
+            }
             this._IntStats[id] = value;
             this.StoredStats.Add(id);
+            this.StatWrites.Add((id, value));
             return true;
         }
 
         public bool SetFloatStat(string id, float value)
         {
+            if (this.RefusedStatIds.Contains(id) == true)
+            {
+                return false;
+            }
             this._FloatStats[id] = value;
             this.StoredStats.Add(id);
+            this.StatWrites.Add((id, value));
             return true;
         }
 
@@ -258,7 +289,46 @@ namespace SAM.Tests
 
         public IReadOnlyList<string> AchievementIds => this._Achievements.Keys.ToList();
 
+        /// <summary>What this fake currently holds for an achievement -- set but not necessarily stored.</summary>
+        public bool AchievementState(string id) => this._Achievements[id];
+
+        /// <summary>What this fake currently holds for an integer statistic.</summary>
+        public int IntegerStat(string id) => this._IntStats[id];
+
+        /// <summary>What this fake currently holds for a float statistic.</summary>
+        public float FloatStat(string id) => this._FloatStats[id];
+
         public void Dispose() => this.IsDisposed = true;
+    }
+
+    /// <summary>
+    /// Runs a block under a given culture and puts the original back afterwards, for the tests
+    /// that pin behaviour a developer on an English system would otherwise never see.
+    /// </summary>
+    /// <remarks>
+    /// The culture is per thread (and flows through awaits), so this only affects the test
+    /// that creates it -- other tests running in parallel on other threads keep their own.
+    /// </remarks>
+    internal sealed class CultureScope : IDisposable
+    {
+        private readonly System.Globalization.CultureInfo _PreviousCulture;
+        private readonly System.Globalization.CultureInfo _PreviousUiCulture;
+
+        public CultureScope(string name)
+        {
+            this._PreviousCulture = System.Globalization.CultureInfo.CurrentCulture;
+            this._PreviousUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(name);
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+            System.Globalization.CultureInfo.CurrentUICulture = culture;
+        }
+
+        public void Dispose()
+        {
+            System.Globalization.CultureInfo.CurrentCulture = this._PreviousCulture;
+            System.Globalization.CultureInfo.CurrentUICulture = this._PreviousUiCulture;
+        }
     }
 
     /// <summary>

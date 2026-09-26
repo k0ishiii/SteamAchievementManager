@@ -22,6 +22,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace SAM.Core.Snapshots
 {
@@ -32,8 +33,17 @@ namespace SAM.Core.Snapshots
     /// CSV, and <c>AchievementManagerViewModel.BuildSnapshot</c> /
     /// <c>AchievementManagerViewModel.TryApplySnapshot</c> for producing and applying one.
     /// </summary>
+    /// <remarks>
+    /// The members that decide what an import stages are <see cref="JsonRequiredAttribute"/>: a
+    /// JSON snapshot missing one of them is refused as a whole instead of being read as the
+    /// property's default. For an achievement's state or a statistic's value that default is
+    /// itself a change -- a lock, a reset -- and staging it from a file that never said so would
+    /// be wrong. Every snapshot this application writes carries all of them, so only a damaged
+    /// or hand-edited file is affected.
+    /// </remarks>
     public sealed class GameSnapshot
     {
+        [JsonRequired]
         public uint AppId { get; set; }
 
         public DateTime Timestamp { get; set; }
@@ -46,8 +56,10 @@ namespace SAM.Core.Snapshots
     /// <summary>One achievement's recorded state within a <see cref="GameSnapshot"/>.</summary>
     public sealed class AchievementSnapshotEntry
     {
+        [JsonRequired]
         public string Id { get; set; }
 
+        [JsonRequired]
         public bool IsAchieved { get; set; }
 
         /// <summary>
@@ -60,8 +72,10 @@ namespace SAM.Core.Snapshots
     /// <summary>One statistic's recorded value within a <see cref="GameSnapshot"/>.</summary>
     public sealed class StatisticSnapshotEntry
     {
+        [JsonRequired]
         public string Id { get; set; }
 
+        [JsonRequired]
         public double Value { get; set; }
     }
 }

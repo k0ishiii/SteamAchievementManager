@@ -405,5 +405,88 @@ namespace SAM.Tests
 
             library.Shutdown();
         }
+
+        /// <summary>
+        /// Zero is not an app, and an app id is a run of digits -- not a number in the user's
+        /// regional format, where "4,80" or "4.80" might otherwise read as something.
+        /// </summary>
+        [Theory]
+        [InlineData("0")]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("abc")]
+        [InlineData("-480")]
+        [InlineData("+480")]
+        [InlineData("4,80")]
+        [InlineData("4.80")]
+        [InlineData("4294967296")]
+        public void AddingAGameByAnIdThatIsNotOneIsRefusedWithoutAskingSteam(string text)
+        {
+            FakeLibrary steam = new();
+            steam.Add(480, "Spacewar");
+            var library = Build(steam, Array.Empty<GameListEntry>());
+            var errors = new List<string>();
+            library.ErrorRaised += errors.Add;
+
+            library.AddGameById(text);
+
+            Assert.Equal(new[] { "Please enter a valid game ID." }, errors);
+            Assert.Equal(0, steam.OwnershipQueryCount);
+            Assert.Equal(0, library.TotalCount);
+        }
+
+        [Theory]
+        [InlineData("480")]
+        [InlineData(" 480 ")]
+        [InlineData("0480")]
+        public void AddingAGameByIdToleratesSurroundingSpaceAndLeadingZeros(string text)
+        {
+            FakeLibrary steam = new();
+            steam.Add(480, "Spacewar");
+            var library = Build(steam, Array.Empty<GameListEntry>());
+
+            using (new CultureScope("it-IT"))
+            {
+                library.AddGameById(text);
+            }
+
+            Assert.Equal(480u, Assert.Single(library.Games).Id);
+        }
+
+        /// <summary>
+        /// The scan yields to the message loop as it goes, which is where the callback pump runs
+        /// and notices Steam has gone. It used to carry on regardless, putting the rest of a
+        /// catalogue that runs to tens of thousands of entries through ownership queries against
+        /// a pipe that could no longer answer any of them.
+        /// </summary>
+        [Fact]
+        public async Task TheOwnershipScanStopsOnceSteamHasDisconnected()
+        {
+            FakeLibrary steam = new();
+            const int catalogueSize = 5000;
+            var entries = Enumerable.Range(1, catalogueSize).Select(i => new GameListEntry((uint)i, "normal")).ToList();
+            var library = Build(steam, entries);
+
+            steam.OwnershipQueried = appId =>
+            {
+                if (appId == 50)
+                {
+                    steam.SimulateDisconnect();
+
+                    // Long enough that the scan reaches its next yield point straight after.
+                    System.Threading.Thread.Sleep(30);
+                }
+            };
+
+            await library.LoadAsync();
+
+            Assert.True(
+                steam.OwnershipQueryCount < 100,
+                $"{steam.OwnershipQueryCount} of {catalogueSize} ownership queries went to a disconnected Steam.");
+            Assert.Equal(library.DisconnectedMessage, library.Status);
+            Assert.False(library.IsLoading);
+
+            library.Shutdown();
+        }
     }
 }

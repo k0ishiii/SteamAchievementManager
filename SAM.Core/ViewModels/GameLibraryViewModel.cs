@@ -388,8 +388,11 @@ namespace SAM.Core.ViewModels
         /// </summary>
         public void AddGameById(object parameter)
         {
-            var text = parameter as string;
-            if (uint.TryParse(text, out var appId) == false)
+            // Invariant, like every other app id this application parses: an id is a string of
+            // digits, not a number in the user's regional format. Zero is not an app at all.
+            var text = (parameter as string)?.Trim();
+            if (uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) == false ||
+                appId == 0)
             {
                 this.ErrorRaised?.Invoke("Please enter a valid game ID.");
                 return;
@@ -455,7 +458,11 @@ namespace SAM.Core.ViewModels
                 // Hand the message loop back so the window keeps painting and responding.
                 await Task.Yield();
 
-                if (this._ShutdownToken.IsCancellationRequested == true)
+                // The yield is also where the callback pump gets to run and notice that Steam
+                // has gone. Carrying on past that point would put the rest of a catalogue that
+                // can run to tens of thousands of entries through ownership queries against a
+                // pipe that can no longer answer any of them.
+                if (this._ShutdownToken.IsCancellationRequested == true || this._IsSteamConnected == false)
                 {
                     return;
                 }

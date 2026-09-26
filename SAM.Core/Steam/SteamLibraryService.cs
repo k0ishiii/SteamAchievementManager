@@ -39,7 +39,18 @@ namespace SAM.Core.Steam
         private readonly Client _Client;
         private readonly APICallbacks.AppDataChanged _AppDataChangedCallback;
 
-        private bool _IsDisposed;
+        /// <summary>
+        /// Set once <see cref="Dispose"/> has run. Every outbound member reads this before it
+        /// reaches the pipe, exactly as <see cref="SteamStatsService"/> already does.
+        /// </summary>
+        /// <remarks>
+        /// This used to guard only the callbacks coming back, not the calls going out, so a
+        /// library refresh still unwinding after its window closed could reach through this
+        /// service into interfaces the owning <see cref="Client"/> was about to release. Volatile
+        /// for the same reason as the stats service's flag: visibility to a continuation, not
+        /// atomicity with a call already past its check.
+        /// </remarks>
+        private volatile bool _IsDisposed;
 
         public SteamLibraryService(Client client)
         {
@@ -74,14 +85,24 @@ namespace SAM.Core.Steam
 
         public Uri ActiveAvatarFallbackUri { get; }
 
-        public string CurrentLanguage => this._Client.SteamApps008.GetCurrentGameLanguage();
+        public string CurrentLanguage => this._IsDisposed == true
+            ? null
+            : this._Client.SteamApps008.GetCurrentGameLanguage();
 
-        public bool OwnsApp(uint appId) => this._Client.SteamApps008.IsSubscribedApp(appId);
+        public bool OwnsApp(uint appId)
+            => this._IsDisposed == false && this._Client.SteamApps008.IsSubscribedApp(appId);
 
-        public string GetAppName(uint appId) => this._Client.SteamApps001.GetAppData(appId, "name");
+        public string GetAppName(uint appId) => this._IsDisposed == true
+            ? null
+            : this._Client.SteamApps001.GetAppData(appId, "name");
 
         public string GetCapsuleUrl(uint appId)
         {
+            if (this._IsDisposed == true)
+            {
+                return null;
+            }
+
             var language = this.CurrentLanguage;
 
             var candidate = this._Client.SteamApps001.GetAppData(appId, _($"small_capsule/{language}"));
@@ -108,7 +129,15 @@ namespace SAM.Core.Steam
             return null;
         }
 
-        public void RunCallbacks() => this._Client.RunCallbacks(false);
+        public void RunCallbacks()
+        {
+            if (this._IsDisposed == true)
+            {
+                return;
+            }
+
+            this._Client.RunCallbacks(false);
+        }
 
         private void OnAppDataChanged(APITypes.AppDataChanged param)
         {

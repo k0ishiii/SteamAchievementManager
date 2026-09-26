@@ -26,6 +26,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using SAM.Core.IO;
 
 namespace SAM.Picker
 {
@@ -53,34 +54,20 @@ namespace SAM.Picker
     internal static class GameProcessLauncher
     {
         private const string _GameExecutableName = "SAM.Game.exe";
+        private const string _GameFolderName = "SAM.Game";
 
         /// <summary>ERROR_ACCESS_DENIED, the one Win32 start failure worth naming separately.</summary>
         private const int _ErrorAccessDenied = 5;
 
         /// <summary>
         /// Where SAM.Game.exe could be, given the directory the picker was loaded from, in the
-        /// order they should be tried. Returns paths whether or not they exist; the caller picks
-        /// the first that does.
+        /// order they should be tried: beside the picker, then in a sibling SAM.Game folder for
+        /// the layout the 8.0.0 archive shipped. Returns paths whether or not they exist; the
+        /// caller picks the first that does.
         /// </summary>
         internal static IEnumerable<string> EnumerateCandidatePaths(string baseDirectory)
         {
-            if (string.IsNullOrEmpty(baseDirectory) == true)
-            {
-                yield break;
-            }
-
-            // Beside the picker: what every development build produces, what the release package
-            // is laid out as, and the only arrangement the documentation describes.
-            yield return Path.Combine(baseDirectory, _GameExecutableName);
-
-            // One directory over, for a package that gives each shell its own folder. The 8.0.0
-            // archive was built that way, and nothing named relative to the picker could ever
-            // have reached across it.
-            var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(baseDirectory));
-            if (string.IsNullOrEmpty(parent) == false)
-            {
-                yield return Path.Combine(parent, "SAM.Game", _GameExecutableName);
-            }
+            return CompanionExecutable.EnumerateCandidatePaths(baseDirectory, _GameExecutableName, _GameFolderName);
         }
 
         /// <summary>
@@ -89,22 +76,7 @@ namespace SAM.Picker
         /// </summary>
         internal static string ResolveExecutablePath(string baseDirectory)
         {
-            foreach (var candidate in EnumerateCandidatePaths(baseDirectory))
-            {
-                try
-                {
-                    if (File.Exists(candidate) == true)
-                    {
-                        return candidate;
-                    }
-                }
-                catch (Exception)
-                {
-                    // An unreadable candidate is simply not the one; keep looking.
-                }
-            }
-
-            return null;
+            return CompanionExecutable.Resolve(baseDirectory, _GameExecutableName, _GameFolderName);
         }
 
         /// <summary>
@@ -121,13 +93,7 @@ namespace SAM.Picker
         /// </remarks>
         internal static ProcessStartInfo CreateStartInfo(string executablePath, uint appId)
         {
-            ProcessStartInfo startInfo = new(executablePath)
-            {
-                UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(executablePath),
-            };
-            startInfo.ArgumentList.Add(appId.ToString(CultureInfo.InvariantCulture));
-            return startInfo;
+            return CompanionExecutable.CreateStartInfo(executablePath, appId.ToString(CultureInfo.InvariantCulture));
         }
 
         public static bool TryLaunch(uint appId, out GameLaunchFailure failure)

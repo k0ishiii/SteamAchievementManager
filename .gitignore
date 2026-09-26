@@ -13,6 +13,10 @@
 private/
 upload/
 
+# release.ps1's scratch space (publish output, package staging, ZIP inspection). The v8.1.0
+# release commit swept it in by staging everything before the cleanup that removes it ran.
+.release-work/
+
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 

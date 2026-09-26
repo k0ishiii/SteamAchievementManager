@@ -170,10 +170,19 @@ namespace SAM.Game
         /// right-click or the Apps key -- so the button that stands in for the "More actions"
         /// dropdown opens its own menu explicitly here.
         /// </summary>
+        /// <remarks>
+        /// Opening a menu this way skips what the context-menu service does on a right-click,
+        /// including pointing the menu at the element it belongs to. That has to happen here,
+        /// before it opens: the menu takes its DataContext -- and with it the commands on every
+        /// item -- from its placement target. The ElementName binding that was meant to supply
+        /// it never resolved, since a ContextMenu is outside the window's name scope, so a
+        /// left-click opened a menu whose Export and Import items had no command at all.
+        /// </remarks>
         private void OnMoreActionsButtonClick(object sender, RoutedEventArgs e)
         {
             if (sender is FrameworkElement { ContextMenu: not null } element)
             {
+                element.ContextMenu.PlacementTarget = element;
                 element.ContextMenu.IsOpen = true;
             }
         }

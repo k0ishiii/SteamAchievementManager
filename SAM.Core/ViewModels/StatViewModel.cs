@@ -211,8 +211,26 @@ namespace SAM.Core.ViewModels
         /// <summary>Writes the pending value through a service. Returns false on refusal.</summary>
         internal abstract bool Store(Steam.ISteamStatsService steam);
 
+        /// <summary>
+        /// Writes the last stored value back through a service, undoing a <see cref="Store"/>
+        /// whose batch then failed before it could be committed. Returns false on refusal.
+        /// </summary>
+        internal abstract bool RestoreStored(Steam.ISteamStatsService steam);
+
         /// <summary>Accepts the pending value as the stored truth after a successful store.</summary>
         internal abstract void AcceptPending();
+
+        /// <summary>
+        /// Stages a value that arrived as a number rather than as typed text -- an imported
+        /// snapshot's -- by formatting it exactly the way this editor reads what is typed.
+        /// </summary>
+        /// <remarks>
+        /// The editor parses <see cref="ValueText"/> with the current culture, so the text has to
+        /// be written in that culture too. The import used to format invariantly, which on any
+        /// system whose decimal separator is not a period -- Italian, German, French and many
+        /// more -- turned every fractional value in the snapshot into a validation error.
+        /// </remarks>
+        internal abstract void StageImportedValue(double value);
 
         protected void SetInitialText(string text)
         {
@@ -335,11 +353,27 @@ namespace SAM.Core.ViewModels
             return steam.SetIntegerStat(this.Id, this._PendingValue);
         }
 
+        internal override bool RestoreStored(Steam.ISteamStatsService steam)
+        {
+            return steam.SetIntegerStat(this.Id, this._OriginalValue);
+        }
+
         internal override void AcceptPending()
         {
             this._OriginalValue = this._PendingValue;
             this.IsModified = false;
             this.Raise(nameof(this.StoredValueText));
+        }
+
+        internal override void StageImportedValue(double value)
+        {
+            // Rounded to the nearest whole number, as an integer statistic can hold nothing else.
+            // A value outside the range a long can even represent is passed through as it is
+            // instead, so the editor's own validation rejects it with a message rather than an
+            // out-of-range conversion quietly producing some unrelated number.
+            this.ValueText = double.IsFinite(value) == true && Math.Abs(value) < long.MaxValue
+                ? ((long)Math.Round(value)).ToString(CultureInfo.CurrentCulture)
+                : value.ToString(CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -439,6 +473,18 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
+            // Checked before the bounds, because they cannot be trusted to catch it: NaN compares
+            // false against every limit below, so "NaN" -- which float.TryParse accepts -- passed
+            // every one of them and would have been sent to Steam as a value. An infinity is only
+            // caught by them while the schema's own limit on that side is finite.
+            if (float.IsFinite(parsed) == false)
+            {
+                this.ReportValidation(
+                    float.IsNaN(parsed) == true ? "Not a number." : "Must be a finite number.",
+                    this.IsModified);
+                return;
+            }
+
             if (parsed < this._Definition.MinValue || parsed > this._Definition.MaxValue)
             {
                 this.ReportValidation(
@@ -478,11 +524,23 @@ namespace SAM.Core.ViewModels
             return steam.SetFloatStat(this.Id, this._PendingValue);
         }
 
+        internal override bool RestoreStored(Steam.ISteamStatsService steam)
+        {
+            return steam.SetFloatStat(this.Id, this._OriginalValue);
+        }
+
         internal override void AcceptPending()
         {
             this._OriginalValue = this._PendingValue;
             this.IsModified = false;
             this.Raise(nameof(this.StoredValueText));
+        }
+
+        internal override void StageImportedValue(double value)
+        {
+            // Narrowed to float first, which is all the statistic can hold, so the editor shows
+            // the shortest text for that value rather than the double's longer expansion of it.
+            this.ValueText = ((float)value).ToString(CultureInfo.CurrentCulture);
         }
 
         /// <summary>

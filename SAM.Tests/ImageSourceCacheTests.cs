@@ -195,5 +195,65 @@ namespace SAM.Tests
                 }
             }
         }
+
+        /// <summary>
+        /// A recognised but damaged image -- a PNG or JPEG cut short -- is reported by WPF as a
+        /// FileFormatException, which derives from neither exception the decoder used to catch.
+        /// It escaped, skipped the invalidation, and left the damaged entry on disk to fail again
+        /// on every request for the rest of the session and every session after it.
+        /// </summary>
+        [Theory]
+        [InlineData("png")]
+        [InlineData("jpeg")]
+        [InlineData("garbage")]
+        public async Task ADamagedCacheEntryResolvesToNothingAndIsDropped(string kind)
+        {
+            var category = "t-damaged-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                const string identity = "damaged-icon";
+                var key = CacheKey.FromIdentity(identity);
+
+                byte[] damaged;
+                if (kind == "garbage")
+                {
+                    damaged = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+                }
+                else if (kind == "png")
+                {
+                    BitmapSource seed = null;
+                    this._Fixture.Invoke(() => seed = MakeBitmap(64, 64));
+                    var whole = EncodePng(seed);
+                    damaged = whole[..(whole.Length / 3)];
+                }
+                else
+                {
+                    // A JPEG header (SOI, then the start of an APP0 segment) and nothing else.
+                    damaged = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01 };
+                }
+
+                DiskAssetCache disk = new(category);
+                Assert.True(await disk.WriteAsync(key, damaged, CancellationToken.None));
+                var entryPath = disk.GetEntryPath(key);
+                Assert.True(File.Exists(entryPath));
+
+                var resolved = await Task.Run(async () =>
+                {
+                    using ImageSourceCache cache = new(category, 1, 1_000_000);
+                    return await cache.GetAsync(identity, null, 32);
+                });
+
+                Assert.Null(resolved);
+                Assert.False(File.Exists(entryPath), "The damaged entry was left on disk to fail again.");
+            }
+            finally
+            {
+                var path = CacheLocation.GetCategoryPath(category);
+                if (path != null && Directory.Exists(path))
+                {
+                    try { Directory.Delete(path, true); } catch { }
+                }
+            }
+        }
     }
 }

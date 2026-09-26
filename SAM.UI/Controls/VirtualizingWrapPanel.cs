@@ -192,6 +192,14 @@ namespace SAM.UI.Controls
 
         public void SetVerticalOffset(double offset)
         {
+            // NaN compares false against both bounds, so it would pass straight through the
+            // clamp and poison every row calculation after it; there is no sensible position it
+            // could mean other than the top.
+            if (double.IsNaN(offset) == true)
+            {
+                offset = 0;
+            }
+
             var clamped = Clamp(offset, 0, Math.Max(0, this._Extent.Height - this._Viewport.Height));
             if (this._Offset.Y.Equals(clamped) == true)
             {

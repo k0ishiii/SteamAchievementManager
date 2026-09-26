@@ -7,6 +7,105 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.2.0] - 2026-09-25
+
+A reliability and security release, and the result of a second full audit of the codebase.
+Every finding below was fixed and pinned with a regression test; the suite grew from 340 to
+519 tests. Nothing about how you use SAM changes -- except that snapshot export and import can
+be reached from their menu again.
+
+### Fixed
+
+- **"More actions" did nothing.** Opened with a click, the menu was never pointed at the button
+  it belongs to, and the binding meant to do that could not resolve -- so *Export snapshot* and
+  *Import snapshot* were bound to no command at all, and choosing either did nothing.
+- **Statistic limits were misread on non-English systems.** Steam writes numbers with a period
+  for the decimal separator. On a system set to Italian, German, French and many other
+  languages, SAM read a float statistic's "0.5" as 5 and "100.5" as 1005, so edits were checked
+  against the wrong limits: valid values refused, invalid ones allowed.
+- **Imported snapshots came up invalid on the same systems.** Every fractional statistic in an
+  imported snapshot was staged as text the editor could not read, and showed *Not a number.*
+- **A failed store could be committed later anyway.** Setting a value only changes Steam's local
+  copy; a store commits everything set since the last one. When a store failed part-way
+  through, what it had already set stayed staged inside Steam while SAM showed it as reverted,
+  and the next store that succeeded -- of anything -- committed it too. SAM now puts Steam's
+  values back when it abandons a store, for both the ordinary and the queued store.
+- **"NaN" was accepted as a statistic value** and would have been sent to Steam, since it slips
+  past every range check; so was an infinity when the game declared no limit. Both are now
+  validation errors.
+- **SAM could keep running with no window after a failed start.** An unexpected error while
+  connecting to Steam -- a Steam client that does not provide an interface SAM needs, for
+  example -- left the process running invisibly, still connected to Steam. It now explains what
+  went wrong and exits, and an incompatible Steam is reported as that rather than as *Steam is
+  not running*.
+- **Damaged artwork in the cache was never replaced.** A truncated image in the local cache
+  failed to decode on every request and was never discarded; it is now dropped and fetched again.
+- **An achievement or statistic declared twice** in a game's schema was shown twice and made
+  snapshot import fail without a word. The first declaration is used, as Steam itself does, and
+  a Steam config file with a repeated key no longer fails to load at all.
+- **Errors inside toolbar commands vanished.** A command that failed simply appeared to do
+  nothing; the failure is now reported like any other unexpected error.
+- **Enter in the "Add game" box ignored the rules the button follows.** It worked mid-refresh,
+  clearing the library under the scan still filling it, and after Steam had disconnected. The box
+  also no longer accepts 0, or an ID written with a regional number format.
+- **The game list scan kept querying Steam after it had disconnected**, for every remaining
+  game in the catalogue.
+- **Exporting a snapshot failed outright** for a game holding a NaN or infinite float
+  statistic.
+
+### Security
+
+- **The achievement manager started the picker by bare file name.** Run on its own, SAM.Game
+  hands over to SAM.Picker, and it named its target the way 8.1.0 stopped the picker naming
+  SAM.Game: in the per-shell-folder layout of the 8.0.0 and 8.1.0 archives, Windows then looked
+  for it in the current working directory and on `PATH`. Both shells now resolve the other to
+  a full path -- beside themselves, or in a sibling folder -- and nothing is searched for.
+- **Downloads are bounded and can be abandoned.** A download is capped at 32 MB and checked as it
+  arrives, instead of being buffered whole in a 32-bit process before its size was known, and it
+  gives up when the server stops sending: a server that sent headers and then stalled used to
+  hold the download open for the rest of the session.
+- **Schema parsing is linear-time.** A malformed schema carrying one very long string made the
+  binary reader take quadratic time -- a hang rather than an error for a maximum-size file -- and
+  a truncated one could terminate a debug build outright.
+- **CSV snapshots are safe to open in a spreadsheet.** Achievement and statistic IDs come from
+  the game's schema; one shaped like a formula (`=`, `+`, `-`, `@`) is now written with a leading
+  apostrophe, so a spreadsheet shows it as text instead of running it (CWE-1236). Snapshots
+  still round-trip exactly.
+- **Imports read exactly or not at all.** A snapshot row whose achievement state, statistic value
+  or app ID cannot be read now refuses the whole file. It used to be read as `false` or `0` --
+  which stages a lock or a reset -- and a JSON snapshot missing one of those values is refused
+  the same way.
+- **Steam's install path must be absolute.** A relative, empty or non-text registry value is
+  treated as Steam not being installed, rather than being resolved against the working
+  directory -- or, for a value that is not text, crashing startup.
+
+### Packaging
+
+- **The archive really is one folder.** The 8.1.0 changelog described a single-folder archive,
+  but the package actually published kept `SAM.Picker\` and `SAM.Game\` apart and carried debug
+  symbols. The 8.2.0 archive holds both executables and their shared assemblies in one folder,
+  with the README, changelog, license and security policy beside them, and no symbols.
+- **A checksum ships with the archive**, as a `.sha256` file in the format `sha256sum -c` reads,
+  and the release notes carry it too. The v8.1.0 release notes showed a placeholder where the
+  checksum belonged, and the checksum file committed beside the 8.1.0 archive does not match it.
+
+### Internal / Engineering
+
+- The release script no longer depends on the machine it was written on. It checks that every
+  shipped binary is x86 and stamped with the release version, that both shells ship identical
+  copies of their shared assemblies, and that the archive holds exactly the expected files; it
+  can build and verify a package without publishing anything (`-PackageOnly`); and its scratch
+  folder can no longer end up in a commit, as it did in the v8.1.0 release commit.
+- Steam's library service now stops at disposal for calls going out, not only for callbacks
+  coming back, matching the stats service since 8.0.0.
+- The interop layer's delegate cache keys on a function's signature as well as its address, and
+  `UserStatsReceived` reads the steam id from the offset Steam actually writes it to (the field
+  was unused, so nothing visible changes).
+- New test coverage includes a WPF binding-error check over both windows in every state -- which
+  is what found the broken menu -- the interop layer's contracts, end-to-end schema loading, the
+  launchers, the game catalogue parser, and the command infrastructure. Two focus tests that
+  depended on the test window being in the foreground now check the focus the shortcut sets.
+
 ## [8.1.0] - 2026-09-09
 
 A bug-fix release. The 8.0.0 archive shipped each shell in its own folder, and the picker
@@ -306,7 +405,8 @@ changed.
 - Automatic Steam pipe disconnection detection that gates destructive commands once the
   connection is lost.
 
-[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...HEAD
+[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.2.0...HEAD
+[8.2.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.0.0...v8.1.0
 [8.0.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.4...v8.0.0
 [7.2.4]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.3...v7.2.4

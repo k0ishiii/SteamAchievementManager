@@ -21,9 +21,10 @@
  */
 
 using System;
+using System.Runtime.ExceptionServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using SAM.Core.Threading;
 
 namespace SAM.Core.ViewModels
 {
@@ -90,9 +91,40 @@ namespace SAM.Core.ViewModels
             return this._IsRunning == false && (this._CanExecute == null || this._CanExecute(parameter));
         }
 
+        /// <summary>
+        /// Starts the handler without waiting for it, as <see cref="ICommand"/> requires.
+        /// </summary>
+        /// <remarks>
+        /// A fault the handler did not deal with itself is handed back to the synchronization
+        /// context the command was invoked on -- in the shells, the dispatcher, where the crash
+        /// guard reports it the same way it reports any other unexpected error. This used to
+        /// <c>Forget</c> the task, which observed the fault and then dropped it: a command that
+        /// threw simply appeared to do nothing, with no message and no trace. Invoked with no
+        /// context at all, there is nowhere to report to, and the fault is only observed.
+        /// </remarks>
         public void Execute(object parameter)
         {
-            this.ExecuteAsync(parameter).Forget();
+            var context = SynchronizationContext.Current;
+            this.ExecuteAsync(parameter).ContinueWith(
+                static (task, state) => ReportFault(task.Exception, (SynchronizationContext)state),
+                context,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        private static void ReportFault(AggregateException exception, SynchronizationContext context)
+        {
+            // Reading the exception is what observes it, so it can never resurface later as an
+            // unobserved task fault whichever branch is taken below.
+            var fault = exception?.InnerExceptions.Count == 1 ? exception.InnerException : exception;
+            if (fault == null || context == null)
+            {
+                return;
+            }
+
+            var captured = ExceptionDispatchInfo.Capture(fault);
+            context.Post(static state => ((ExceptionDispatchInfo)state).Throw(), captured);
         }
 
         public async Task ExecuteAsync(object parameter)

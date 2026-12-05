@@ -11,7 +11,8 @@
     sidecar and the release notes.
 
     Without -PackageOnly it then shows a summary and, only after you type the confirmation
-    phrase, commits, tags, pushes and creates the GitHub release.
+    phrase, commits and pushes; once CI has passed on that very commit, it tags it and creates
+    the GitHub release.
 
 .PARAMETER PackageOnly
     Stop after the package has been built and verified: no identity checks, no commit, no tag,
@@ -122,6 +123,27 @@ function Invoke-NativeChecked {
     if ($LASTEXITCODE -ne 0) {
         throw "Command failed with exit code $LASTEXITCODE`: $FilePath $($Arguments -join ' ')"
     }
+}
+
+# Blocks until the CI workflow run for a pushed commit has finished, and throws unless it passed.
+function Wait-CiSuccess {
+    param([Parameter(Mandatory)][string]$Commit)
+
+    $repository = "$ExpectedGitHubOwner/$ExpectedRepoName"
+
+    # GitHub starts the run a few seconds after the push; five minutes is more than enough.
+    $runId = $null
+    for ($attempt = 0; $attempt -lt 30 -and [string]::IsNullOrWhiteSpace($runId); $attempt++) {
+        Start-Sleep -Seconds 10
+        $runIds = @(gh run list --repo $repository --workflow ci.yml --commit $Commit --event push --json databaseId --jq '.[].databaseId')
+        if ($LASTEXITCODE -ne 0) { throw 'gh run list failed.' }
+        $runId = $runIds | Select-Object -First 1
+    }
+    if ([string]::IsNullOrWhiteSpace($runId)) {
+        throw "No CI run started for $Commit within five minutes."
+    }
+
+    Invoke-NativeChecked gh @('run', 'watch', "$runId", '--repo', $repository, '--exit-status', '--interval', '30')
 }
 
 function Assert-PathExists {
@@ -589,7 +611,7 @@ try {
     git status --short
 
     Write-Host ''
-    $confirmation = Read-Host "Type 'RELEASE $Version' to commit, tag, push and publish the GitHub release"
+    $confirmation = Read-Host "Type 'RELEASE $Version' to commit and push, wait for CI, then tag and publish the GitHub release"
     if ($confirmation -cne "RELEASE $Version") {
         Write-Warn 'Release cancelled. No commit, tag, push or release was made.'
         return
@@ -623,9 +645,26 @@ try {
 
     Invoke-NativeChecked git @('commit', '-m', "chore(release): release v$Version")
     Invoke-NativeChecked git @('push', 'origin', $ExpectedDefaultBranch)
+    $releaseCommit = (git rev-parse HEAD).Trim()
+    Write-Ok "Release commit $releaseCommit pushed."
+
+    # ------------------------------------------------------------
+    Write-Step 'Waiting for CI on the release commit'
+
+    # The tag and the release name the commit CI has passed on, never one it has not seen. If CI
+    # fails, the commit stays on master untagged: fix forward, then tag and publish by hand
+    # (docs/engineering/RELEASE_PROCESS.md).
+    try {
+        Wait-CiSuccess -Commit $releaseCommit
+    }
+    catch {
+        throw "CI did not pass on $releaseCommit, so nothing was tagged or published: $($_.Exception.Message)"
+    }
+    Write-Ok "CI passed on $releaseCommit."
+
     Invoke-NativeChecked git @('tag', '-a', $Tag, '-m', "Steam Achievement Manager v$Version")
     Invoke-NativeChecked git @('push', 'origin', $Tag)
-    Write-Ok "Commit and tag $Tag pushed."
+    Write-Ok "Tag $Tag pushed."
 
     # ------------------------------------------------------------
     Write-Step 'Publishing the GitHub release'

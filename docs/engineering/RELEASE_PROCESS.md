@@ -10,8 +10,8 @@ Semantic versioning. One version, named in:
 - `CHANGELOG.md`: the newest section `## [x.y.z] - yyyy-mm-dd`, its compare link and the `[Unreleased]` link;
 - `README.md`: the version badge and the archive name in the checksum example.
 
-`ReleaseMetadataTests` (category Release) fails when any of these disagree. Also update by hand: the README test
-count badge and project table, and `SECURITY.md` when a new minor line becomes the supported one.
+`ReleaseMetadataTests` (category Release) fails when any of these disagree. Also update by hand: `SECURITY.md`
+when a new minor line becomes the supported one.
 
 ## Package
 ```powershell
@@ -33,20 +33,26 @@ on its GitHub release. `-PackageOnly` makes no commit, tag, push or release.
 2. `Get-FileHash <zip> -Algorithm SHA256` equals the `.sha256` file.
 3. `dotnet list SAM.sln package --vulnerable --include-transitive` reports nothing.
 4. `gitleaks detect` (if installed) finds no secret in the history about to be pushed.
+5. CI has passed on the exact commit that will be tagged:
+   `gh run list --workflow ci.yml --commit <sha>`. Nothing is tagged or published while it is red or running.
 
 ## Publish
 Either run `pwsh ./release.ps1` without the switch on `master` (it checks the remote, the git identity, the
-GitHub CLI account and that the tag is free, asks for `RELEASE <v>`, then makes one release commit, pushes,
-tags and creates the GitHub release; it requires the owner's GitHub no-reply address as the commit email, refuses
-to commit untracked screenshots, key or environment files and local tool settings, and checks the archive and its
-checksum again just before uploading), or do the same steps by hand when the work should land as several
-commits through a pull request:
+GitHub CLI account and that the tag is free, asks for `RELEASE <v>`, then makes one release commit and pushes
+it, waits for CI to pass on that commit, and only then tags it and creates the GitHub release; it requires the
+owner's GitHub no-reply address as the commit email, refuses to commit untracked screenshots, key or environment
+files and local tool settings, and checks the archive and its checksum again just before uploading), or do the
+same steps by hand when the work should land as several commits through a pull request:
 1. Branch `release/<v>` from `master`; commit in logical steps as `k0ishiii` (repo-local identity, no AI
    co-author trailers); include the new archive and checksum.
-2. Push the branch and open a pull request into `master`; wait for CI to pass.
+2. Push the branch and open a pull request into `master`; wait for CI to pass on the branch's last commit,
+   which is the commit `master` moves to and the tag names.
 3. Fast-forward `master` to the branch and push it; never force-push.
 4. `git tag -a v<v> -m "Steam Achievement Manager v<v>"` on that commit; push the tag.
 5. `gh release create v<v> <zip> <zip.sha256> --title "Steam Achievement Manager v<v>" --notes-file .release-work/release-notes.md --verify-tag --latest`.
+
+If CI fails after the script has pushed its release commit, the script stops before the tag: the commit stays
+on `master`, untagged. Fix forward with new commits, wait for CI, then tag and publish by hand (steps 4 and 5).
 
 ## After publishing
 - Download both assets from the release into a new empty folder, check the hash again, extract, start both

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -18,6 +19,7 @@ namespace SAM.Tests
     /// a URL ACL reservation or elevation for its prefix on Windows, which a plain loopback TCP
     /// socket on an OS-assigned port does not.
     /// </remarks>
+    [Collection(TimingCollection.Name)]
     [Trait(TestCategory.Name, TestCategory.Integration)]
     public class HttpDownloaderTests
     {
@@ -265,16 +267,22 @@ namespace SAM.Tests
         /// progress completes even when it takes longer in total than the deadline itself.
         /// </summary>
         /// <remarks>
-        /// Each gap is a small fraction of the deadline. A busy CI runner can hold the test's
-        /// threads up for well over a second, and a hold-up counts against the gap it falls in:
-        /// 150 ms gaps under a 1 s deadline once failed that way. The download still outlasts
-        /// the deadline, and the test checks that it did; one that finished sooner would prove
-        /// nothing.
+        /// Each gap is a small fraction of the deadline, and the download still outlasts the
+        /// deadline, which the test checks: one that finished sooner would prove nothing. A busy CI
+        /// runner can hold every thread of the test up for seconds, and a hold-up counts against
+        /// the gap it falls in: 150 ms gaps under a 1 s deadline once failed that way, and 100 ms
+        /// gaps under 3 s later failed after a hold-up of more than 2.9 s. So the server notes when
+        /// each part actually went out. A failed download in which some gap, or the wait from the
+        /// last part to the failure, grew past half the deadline did not test the premise, and that
+        /// run is repeated, up to three runs. A download that fails while every gap stayed short
+        /// fails the test at once.
         /// </remarks>
         [Fact]
         public async Task ASlowButSteadyBodyIsNotMistakenForAStalledOne()
         {
+            const int runs = 3;
             var deadline = TimeSpan.FromSeconds(3);
+            var premise = deadline / 2;
             var body = new StringBuilder();
             for (var i = 0; i < 40; i++)
             {
@@ -282,28 +290,67 @@ namespace SAM.Tests
             }
             var expected = body.ToString();
 
-            var uri = StartServer(async stream =>
+            for (var run = 1; ; run++)
             {
-                await WriteAsciiAsync(
-                    stream,
-                    "HTTP/1.1 200 OK\r\nContent-Length: "
-                    + expected.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    + "\r\nConnection: close\r\n\r\n");
-                for (var i = 0; i < expected.Length; i++)
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                ConcurrentQueue<TimeSpan> sent = new();
+                var uri = StartServer(async stream =>
                 {
-                    await Task.Delay(100);
-                    await WriteAsciiAsync(stream, expected.Substring(i, 1));
-                    await stream.FlushAsync();
+                    sent.Enqueue(clock.Elapsed);
+                    await WriteAsciiAsync(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: "
+                        + expected.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + "\r\nConnection: close\r\n\r\n");
+                    sent.Enqueue(clock.Elapsed);
+                    for (var i = 0; i < expected.Length; i++)
+                    {
+                        await Task.Delay(100);
+                        await WriteAsciiAsync(stream, expected.Substring(i, 1));
+                        await stream.FlushAsync();
+                        sent.Enqueue(clock.Elapsed);
+                    }
+                });
+
+                var start = clock.Elapsed;
+                var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, deadline, CancellationToken.None);
+                var end = clock.Elapsed;
+                var marks = sent.ToArray();
+
+                if (result.Data != null)
+                {
+                    Assert.Equal(expected, Encoding.ASCII.GetString(result.Data));
+                    Assert.True(end - start > deadline, $"The download took {end - start}, no longer than its {deadline} deadline.");
+                    return;
                 }
-            });
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, deadline, CancellationToken.None);
-            watch.Stop();
+                var longestGap = LongestGap(start, marks, end);
+                Assert.True(
+                    longestGap > premise,
+                    $"The download failed after {end - start} (transient: {result.IsTransientFailure}), "
+                    + $"although no gap in it was longer than {longestGap}.");
+                Assert.True(
+                    run < runs,
+                    $"The runner stalled in all {runs} runs, the last time for {longestGap}: the premise of "
+                    + $"gaps well inside the {deadline} deadline never held.");
+            }
+        }
 
-            Assert.True(result.Data != null, $"The download failed after {watch.Elapsed} (transient: {result.IsTransientFailure}).");
-            Assert.Equal(expected, Encoding.ASCII.GetString(result.Data));
-            Assert.True(watch.Elapsed > deadline, $"The download took {watch.Elapsed}, no longer than its {deadline} deadline.");
+        /// <summary>
+        /// The longest wait in a download: from its start to the first part sent, between parts,
+        /// and from the last part sent to the end.
+        /// </summary>
+        private static TimeSpan LongestGap(TimeSpan start, TimeSpan[] sent, TimeSpan end)
+        {
+            var longest = TimeSpan.Zero;
+            var previous = start;
+            foreach (var mark in sent)
+            {
+                longest = mark - previous > longest ? mark - previous : longest;
+                previous = mark;
+            }
+
+            return end - previous > longest ? end - previous : longest;
         }
 
         [Fact]

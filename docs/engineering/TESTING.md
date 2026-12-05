@@ -56,10 +56,17 @@ Run them only when the current request authorizes real Steam work, and record ea
 - Store verdicts resume on a pool thread in tests (no dispatcher): wait with `SpinWait.SpinUntil`. Cancelling can
   resume awaiting code inline, so set every flag that code reads before calling `Cancel()`.
 - Fake images must not use real CDN URLs; the image cache would download them.
-- A busy CI runner can stall a test for seconds (1.7 s has been seen). Wait for the event under test, with
-  `SpinWait.SpinUntil` on the state it produces, rather than a fixed delay. Where only time itself can be tested,
-  leave at least 2.5 s of slack and assert that the timing premise held, so a stall fails clearly instead of
-  passing or failing for the wrong reason.
+- A busy CI runner can stall a test for seconds (more than 2.9 s has been seen). Wait for the event under test,
+  with `SpinWait.SpinUntil` on the state it produces, rather than a fixed delay. Where only time itself can be
+  tested, leave at least 2.5 s of slack and assert that the timing premise held, so a stall fails clearly instead
+  of passing or failing for the wrong reason. When a stall leaves a run inconclusive rather than wrong, record
+  what the premise needs and repeat only a run in which it failed, three runs at most; a run in which it held
+  gives the verdict at once (`HttpDownloaderTests.ASlowButSteadyBodyIsNotMistakenForAStalledOne` notes when each
+  part was sent).
+- A class that times real waits (deadlines, stalls, delayed cancellations) joins
+  `[Collection(TimingCollection.Name)]`, which xUnit runs alone after every other collection. Tests running in
+  parallel can delay its threads for seconds: `HttpDownloaderTests` failed twice in CI while the run as a whole
+  never paused for more than 2.6 s.
 - `ThemedWindow` shrinks and re-centres a `CenterScreen` window that does not fit the work area (DECISIONS 18).
   Windows a test parks off screen (`WindowStartupLocation.Manual`, `Left`/`Top` at -32000) are left alone.
 - XML, XAML and props comments must not contain two hyphens in a row: MSBuild and `release.ps1` fail to parse

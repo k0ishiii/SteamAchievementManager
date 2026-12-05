@@ -24,6 +24,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `NativeImportTests` checks that every P/Invoke is held to System32 and still binds, without calling the
   imports that load Steam. `TESTING.md` describes the strict analyzer pass and why each remaining finding
   stays.
+- The slow-download test failed twice in CI: with other tests running beside it, a gap meant to last 100 ms
+  lasted more than 2.9 s. `HttpDownloaderTests` now runs alone, after every other test (`TimingCollection`),
+  and the test notes when its server sent each part: a run whose gaps a stall pushed past half the deadline is
+  repeated, three runs at most, while a download that fails with every gap short still fails it at once.
 
 ## [8.3.0] - 2026-12-05
 

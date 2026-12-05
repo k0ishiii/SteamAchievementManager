@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Version](https://img.shields.io/badge/version-8.2.0-blue.svg)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-519%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-8.3.0-blue.svg)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/tests-605%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![License: zlib](https://img.shields.io/badge/License-zlib-lightgrey.svg)](LICENSE.txt)
 [![Steam API](https://img.shields.io/badge/Steam-API%20compatible-1b2838?logo=steam)](https://partner.steamgames.com/)
 
@@ -38,7 +38,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Legacy vs. Modern
 
-| | Legacy SAM (2008, WinForms) | SAM 8.2.0 (this project) |
+| | Legacy SAM (2008, WinForms) | SAM 8.3.0 (this project) |
 | --- | --- | --- |
 | **Framework** | .NET Framework 3.5, WinForms | .NET 8, WPF, C# 12 |
 | **UI** | Standard light-themed WinForms controls | Dark-themed WPF UI, virtualized card/row lists, keyboard shortcuts and access keys, screen-reader labels |
@@ -50,11 +50,14 @@ decoding) live in `SAM.UI`, shared by both shells. See
 ## Features
 
 - **Full achievement management** — unlock, lock, or invert achievements individually or in
-  bulk, with a three-step confirmation before anything destructive.
+  bulk. Nothing reaches Steam until you store, and resetting every statistic asks three times
+  before it does anything.
 - **Confirmed writes** — SAM waits for Steam's own answer before telling you something was
-  saved. While a store is outstanding the status bar reads *Saving…*; if Steam refuses it —
-  which it does when a value breaks a rule the game declared — you are told, and the values
-  are re-read so the screen matches what Steam actually holds.
+  saved, for an ordinary store and for every achievement of a gradual one. While a store is
+  outstanding the status bar reads *Saving…*; if Steam refuses it — which it does when a value
+  breaks a rule the game declared — you are told, your changes stay pending, and the values are
+  re-read so the screen matches what Steam actually holds. A change you make while Steam is
+  still answering is kept for the next store rather than taken as saved.
 - **Statistic editing** — view and modify integer and float player statistics directly, with
   live validation against each statistic's declared range, increment-only rule and
   per-update change limit. Statistics that only a game server may write are shown but not
@@ -68,7 +71,8 @@ decoding) live in `SAM.UI`, shared by both shells. See
   Up/Down arrow-key traversal of virtualized lists. See the [table below](#keyboard-shortcuts).
 - **Non-blocking notification banners** — transient errors and confirmations surface as a
   dismissible banner with an optional Retry action, instead of a modal dialog that blocks
-  everything else until it's clicked away.
+  everything else until it's clicked away. Confirmations close on their own after a few
+  seconds; errors and warnings stay until you dismiss them.
 - **Disconnection safety** — a persistent banner and automatic command gating the moment
   Steam's pipe goes away, so nothing is attempted against a dead connection.
 - **Dark theme throughout**, including a custom-painted title bar and high-DPI-aware
@@ -78,7 +82,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 | Shortcut | Where | Action |
 | --- | --- | --- |
-| `Ctrl+F` | Picker & Achievement Manager | Focus the search box |
+| `Ctrl+F` | Picker & Achievement Manager (either tab) | Focus the search box |
 | `Esc` | Picker & Achievement Manager | Clear the search box |
 | `F5` | Picker & Achievement Manager | Refresh the game list / reload achievements & stats |
 | `Ctrl+S` | Achievement Manager | Store pending changes |
@@ -117,7 +121,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 Each release also ships a `.sha256` file beside the archive. To check a download:
 
 ```powershell
-(Get-FileHash .\SteamAchievementManager-8.2.0-win-x86.zip -Algorithm SHA256).Hash
+(Get-FileHash .\SteamAchievementManager-8.3.0-win-x86.zip -Algorithm SHA256).Hash
 ```
 
 and compare the result with the first field of the `.sha256` file (or run `sha256sum -c` on it).
@@ -139,16 +143,25 @@ narrows to that one game, and refreshing brings the full library back.
 
 **Manage achievements.** Tick an achievement to unlock it, untick it to lock it again, or
 use the bulk actions to change everything currently shown by the filter. Nothing reaches
-Steam until you store: edits are staged locally first, and the status bar keeps a count of
-what is pending.
+Steam until you store: edits are staged locally first, each changed card is marked *PENDING*,
+and the status bar keeps a count of what is pending. The search box filters achievements and
+statistics alike, and shows on both tabs.
 
-**Store your changes.** *Store* sends everything at once. *Queued store* sends achievements
-one at a time with a short pause between them, so a large batch can be watched and stopped
-part-way through without losing what already went through. Either way, SAM waits for
-Steam's confirmation before reporting anything as saved.
+**Store your changes.** *Store changes* sends everything at once. *Store gradually* sends
+achievements one at a time, waiting for Steam to confirm each before a short pause and the
+next, so a large batch can be watched and stopped part-way through without losing what already
+went through. Either way, SAM waits for Steam's confirmation before reporting anything as
+saved.
+
+**One window per game, and close the game first.** Opening a game that already has a window
+brings that window forward. Steam shares a game's unsaved values, and its confirmations, between
+every program connected to that game, so close the game itself while you change its
+achievements: if it stored its own progress at that moment, SAM could not tell that
+confirmation from its own.
 
 **Edit statistics.** The Statistics tab lists integer and float statistics with their
-current values. Values are validated as you type against the rules the game declared; a
+current values. Editing them takes ticking *I understand that editing statistics can break
+games* first. Values are validated as you type against the rules the game declared; a
 statistic the game reserves for its own servers is shown but cannot be edited.
 
 **Snapshots.** *Export snapshot* (under *More actions*) writes the achievements and statistics
@@ -156,6 +169,8 @@ currently on screen to a JSON or CSV file; a CSV is safe to open in a spreadshee
 that looks like a formula is written as text. *Import snapshot* stages a previously exported
 file for review — imported values are staged, never stored directly, a snapshot taken for a
 different game is refused, and so is a file with any value that cannot be read exactly.
+Statistics are imported only while statistic editing is turned on, and protected ones are
+skipped, exactly as they are when edited by hand.
 
 > [!NOTE]
 > Achievements Steam marks as protected cannot be changed by any third-party tool, including
@@ -177,8 +192,11 @@ SDK and, because of the x86 platform requirement above, a Windows machine — th
 cannot be built on Linux or macOS. Running the tests also needs the **x86** .NET 8 runtime:
 the test host loads both shells, so it is a 32-bit process too.
 
-The tests never talk to Steam. Everything that would reach the Steam client is replaced by
-fakes, so running the suite cannot change anything on your account.
+The tests never talk to Steam unless you ask them to. Everything that would reach the Steam
+client is replaced by fakes, so running the suite cannot change anything on your account. The
+few tests in the `SteamReal` category use the real client, on Valve's test app Spacewar, and run
+only when the environment variable `SAM_STEAM_REAL` is `1`; see
+[docs/engineering/TESTING.md](docs/engineering/TESTING.md).
 
 To build a release package without publishing anything:
 
@@ -189,7 +207,8 @@ To build a release package without publishing anything:
 This builds and tests both configurations, publishes both shells for `win-x86`, and writes
 `release-assets/SteamAchievementManager-<version>-win-x86.zip` with its `.sha256` checksum —
 after checking that the archive holds exactly the expected files, that every binary is x86 and
-stamped with the release version, and that both shells ship identical shared assemblies.
+stamped with the release version, that both shells ship identical shared assemblies, and that no
+file names a folder of the machine that built it.
 Without `-PackageOnly` it goes on, after an explicit confirmation, to commit, tag, push and
 create the GitHub release.
 
@@ -199,10 +218,10 @@ create the GitHub release.
 | --- | --- |
 | **SAM.API** | The native interop layer: `ThisCall`-ABI wrappers around `steamclient.dll`'s vtables, the Steam callback pump, and native string marshaling. |
 | **SAM.Core** | Platform-agnostic core: view models, the asset/disk cache, Steam service interfaces, and schema/KeyValue parsing. Deliberately has no reference to WPF or any other UI framework. |
-| **SAM.UI** | The shared WPF layer: the dark theme, custom controls (`VirtualizingWrapPanel`, `CachedImage`, `NotificationBanner`), value converters, and the in-memory image cache. |
+| **SAM.UI** | The shared WPF layer: the dark theme, custom controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`), value converters, and the in-memory image cache. |
 | **SAM.Picker** | The game-picker shell — lists owned games and launches `SAM.Game` for the one you choose. Application entry point. |
 | **SAM.Game** | The achievement & statistics manager shell for a single game. Application entry point. |
-| **SAM.Tests** | The xunit test suite — 519 tests covering the view models, caching, parsing, the interop layer's contracts, the launchers, and the WPF controls and bindings. |
+| **SAM.Tests** | The xunit test suite — 605 tests covering the view models, caching, parsing, the interop layer's contracts, the launchers, and the WPF controls and bindings. |
 
 ## Security
 

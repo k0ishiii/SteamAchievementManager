@@ -393,3 +393,12 @@ FodyWeavers.xsd
 # JetBrains Rider
 .idea/
 *.sln.iml
+
+# release-assets/ holds the released archive and its checksum only. A folder extracted there
+# to try a package out must never end up in a release commit, as one did in v8.1.0.
+release-assets/*/
+
+# Personal Claude Code settings and notes. The shared .claude/settings.json and the project
+# skills are committed; these hold one person's permissions and notes and stay local.
+.claude/settings.local.json
+CLAUDE.local.md

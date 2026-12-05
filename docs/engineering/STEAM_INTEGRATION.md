@@ -1,0 +1,72 @@
+# Steam integration
+
+How SAM talks to Steam, what has been verified about it, and the record of every real-Steam test.
+The rules for changing this code are in the skill `.claude/skills/sam-steam-integration`.
+
+## Connection
+- `SAM.API/Steam.cs` reads `HKLM\SOFTWARE\Valve\Steam\InstallPath` (must be fully qualified), loads
+  `steamclient.dll` from there and resolves `CreateInterface`, `Steam_BGetCallback`, `Steam_FreeLastCallback`
+  (all cdecl).
+- `Client.Initialize(appId)` sets `SteamAppId`, creates `SteamClient018`, a pipe, connects to the global user, and
+  obtains the interfaces below; a missing one is a `ClientInitializeException(GetInterface)`.
+- The pipe belongs to the UI thread. Each shell pumps callbacks with a `DispatcherTimer` at `Input` priority every
+  100 ms. `Client.CheckConnection` treats `GetConnectedUniverse() == 0` as a disconnect.
+
+## Interfaces in use (verified 2026-11-01 against SDK headers and Proton's Windows ABI)
+| Interface | SDK | Slots SAM calls |
+|---|---|---|
+| `SteamClient018` | 1.43-1.45 | CreateSteamPipe, BReleaseSteamPipe, ConnectToGlobalUser, ReleaseUser, GetISteamUser, GetISteamUtils, GetISteamUserStats, GetISteamApps |
+| `STEAMUSERSTATS_INTERFACE_VERSION013` | 1.61+ | GetStat (float, int32), SetStat (float, int32), GetAchievement, SetAchievement, ClearAchievement, GetAchievementAndUnlockTime, StoreStats, GetAchievementIcon, GetAchievementDisplayAttribute, RequestUserStats, ResetAllStats, RequestGlobalAchievementPercentages, GetAchievementAchievedPercent |
+| `SteamUtils005` | 1.10+ | GetConnectedUniverse, GetIPCountry, GetImageSize, GetImageRGBA, GetAppID |
+| `SteamUser012` | 1.04+ | BLoggedOn, GetSteamID (hidden return buffer) |
+| `STEAMAPPS_INTERFACE_VERSION008` | 1.37+ | BIsSubscribedApp, GetCurrentGameLanguage |
+| `STEAMAPPS_INTERFACE_VERSION001` | 1.00 | GetAppData |
+
+Callbacks: `AppDataChanged` 1001 (only the app id is read), `UserStatsReceived` 1101 (24 bytes; steam id at
+offset 12 because `CSteamID` is packed to 1), `UserStatsStored` 1102.
+
+## Store and verdict pipeline
+`SetAchievement` and `SetStat` only change Steam's local copy; `StoreStats` commits everything set since the last
+store, and Steam answers later with `UserStatsStored` (result 1 = OK, 8 = invalid parameter: Steam has reverted
+and resent its values). Steam attaches no operation id, only the app id, so SAM serialises stores and counts
+outstanding verdicts. The invariants are listed in the skill; the tests that pin them live in
+`AchievementManagerIntegrityTests` and `AchievementManagerViewModelTests`.
+
+`ResetAllStats` also stores and gets a verdict of its own; `ResetAllAsync` books that verdict like an abandoned
+store's, so it cannot settle a later store. Verified on Spacewar: exactly one verdict (result 1) for every kind of
+reset, statistics only or with achievements, with something to reset or nothing.
+
+## Several connections to one game
+Verified on Spacewar (ledger below):
+- Steam sends `UserStatsStored` to **every** connection open on the game, not only to the one that called
+  `StoreStats`.
+- All connections on a game share **one local copy** of its values: a change set but not stored on one is read
+  on another, and a store from any of them commits it.
+
+So a second SAM window on the same game could take the other window's verdict for its own store. SAM allows one
+manager window per game (`SAM.Game/GameInstanceGuard.cs`): a second start brings the open window forward. The
+game itself, or another tool, storing while SAM waits for a verdict is still indistinguishable (KI-7 in
+`KNOWN_ISSUES.md`).
+
+## Real Steam test ledger
+Every real write, in order. "Fresh read" means values read back through a new load, not the screen state.
+
+| Date | App (id) | Operation | Before | Requested | Verdict | Fresh read after | Restored and verified |
+|---|---|---|---|---|---|---|---|
+| 2026-12-04 | Spacewar (480) | read only: all values | 5 achievements locked; 6 statistics at 0, all increment-only | - | - | `UserStatsReceived` account id at offset 12 = signed-in account | - |
+| 2026-12-04 | Spacewar (480) | unlock `ACH_WIN_ONE_GAME` | locked | unlocked | 1 | unlocked (15:20:23Z) | locked again, verdict 1, fresh read locked |
+| 2026-12-04 | Spacewar (480) | `NumGames` 0 → 1 | 0 | 1 | 1 | 1 | yes, by the reset below |
+| 2026-12-04 | Spacewar (480) | `NumGames` 1 → 0 (increment-only) | 1 | 0 | none: `SetStat` returned false | 1 | - |
+| 2026-12-04 | Spacewar (480) | `ResetAllStats(false)` | `NumGames` 1, others 0 | stats to defaults | 1 (a verdict of its own) | all 6 statistics 0; achievements still locked | state equals the 'before' row |
+| 2026-12-04 | Spacewar (480) | SAM UI: tick "Winner" (`ACH_WIN_ONE_GAME`), Store changes | locked (fresh load) | unlocked | 1; banner "Stored 1 achievements and 0 statistics." (wording since fixed) | Reload: unlocked (18:25 local) | unticked and stored through the UI, verdict 1; Reload: 0 of 5 unlocked |
+| 2026-12-04 | Spacewar (480) | two connections: unlock `ACH_WIN_ONE_GAME` and store on the first | locked | unlocked | 1, and the second connection was sent the same verdict | - | locked again on the first, verdict 1 (also sent to the second); fresh read locked |
+| 2026-12-04 | Spacewar (480) | two connections: `SetAchievement` unlocked on the first, no store | locked | not stored | - | the second connection reads it unlocked | put back without a store; the first reads locked |
+| 2026-12-04 | Spacewar (480) | read only: final check from a new process | - | - | - | 5 achievements locked; 6 statistics 0 | equals the first row |
+| 2026-12-04 | Spacewar (480) | `ResetAllStats(false)`, nothing to reset (test `HowManyVerdictsEachKindOfResetIsAnsweredWith`) | 5 locked; 6 statistics 0 (fresh read) | stats to defaults | exactly 1 in 10 s, result 1 | - | nothing changed |
+| 2026-12-04 | Spacewar (480) | `ResetAllStats(true)`, nothing to reset | same | stats and achievements to defaults | exactly 1 in 10 s, result 1 | - | nothing changed |
+| 2026-12-04 | Spacewar (480) | unlock `ACH_WIN_ONE_GAME`, then `ResetAllStats(true)` | locked | unlocked, then reset | unlock 1; reset exactly 1 in 10 s, result 1 | unlocked before the reset | fresh read after the reset: 5 locked, 6 statistics 0 |
+
+Findings: Steam enforces increment-only in `SetStat` itself; every reset is answered by exactly one
+`UserStatsStored` of its own, with or without achievements and even with nothing to reset (why `ResetAllAsync`
+books that verdict so it cannot settle a later store); verdicts are sent to every connection
+on the game and all of them share one local copy of its values (see "Several connections to one game").

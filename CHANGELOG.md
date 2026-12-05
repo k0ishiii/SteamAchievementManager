@@ -7,6 +7,150 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [8.3.0] - 2026-12-05
+
+A correctness release from a third audit, looking hardest at the moment between asking Steam to
+store and Steam answering, then checked against the real Steam client and on screen. Every defect
+below was reproduced by a test before it was fixed; the suite grew from 519 to 605 tests.
+
+### Fixed
+
+- **Signing in to another Steam account while SAM was open went unnoticed.** The window kept
+  showing the first account, and a store would have written to the one now signed in. SAM now
+  checks the account before every write and before showing values Steam sends; after a switch it
+  writes nothing more and says why.
+- **Reset all stats could confirm a store sent right after it.** Steam answers a reset the way it
+  answers a store, and that answer could be taken for the next store's. It is now set aside.
+- **A second window for the same game could take the first window's answer from Steam as its
+  own.** Steam answers every connection to a game, and they all share one set of unsaved values.
+  Opening a game that already has a window now brings that window forward instead, and if SAM
+  cannot tell whether the game is already open, it says so rather than open a second window.
+- **Toolbars lost controls in narrower windows.** Below about 1,000 pixels wide the picker's
+  search box shrank, at its default size it was already cut short, and at its minimum width it
+  vanished while *Refresh* slid off the edge. The achievement window's search box was left room
+  for its icon only. Groups that no longer fit now move to a second line, and nothing is cut off.
+- **Typed search text started well to the right of its placeholder**: the text boxes applied
+  their padding twice.
+- **Screen readers could not reach what is on the Achievements and Statistics tabs**, and read
+  *Store changes*, *Reload*, *Unlock all* and every other button with an icon as an unnamed button.
+  They are all named now, and a hidden achievement is read out as hidden, not by its real name.
+- **The status bar counted achievements while the Statistics tab was open.** It now counts what
+  the open tab shows.
+- **Messages said "1 games" and "Stored 1 achievements and 0 statistics."** Counts now take the
+  right number and leave out a kind with nothing in it: *Stored 1 achievement.*
+- **Store gradually showed hidden achievements' real names in the status bar** while the list
+  kept them hidden. The status bar now names them as the list does.
+
+- **A change made while Steam was confirming a store was reported as stored.** The screen stays
+  usable while a store waits for Steam's answer, and a value typed or a box ticked in that
+  moment -- Ctrl+S in the middle of typing is enough -- was marked as stored when the answer
+  arrived, although it had never been sent. With nothing then left pending, no later store sent
+  it either. SAM now accepts exactly what each store sent; anything changed since stays pending.
+- **Store gradually reported achievements as stored before Steam had confirmed them.** It now
+  waits for Steam's answer on each achievement before sending the next, as the README always
+  said it did. An achievement Steam refuses stays pending -- it used to be shown as stored, and
+  the reload after the refusal then dropped the change -- and nothing after it is sent.
+- **A store Steam never answered left the window busy for the rest of the session**, with every
+  command disabled. After 30 seconds it is now reported as unconfirmed, Steam's values are read
+  again, and the changes stay pending. Should its answer still turn up, it is not mistaken for
+  the answer to whatever store comes next.
+- **A gradual store sent changes you had already put back.** It works through what was pending
+  when it started; an achievement you untick again before its turn is now skipped instead of
+  being written and counted as stored.
+- **Steam going away did not stop a gradual store.** It went on sending its remaining
+  achievements into a connection that could no longer answer, then reported success. It now
+  stops at once.
+- **A gradual store that failed hid its own error**: its completion message replaced the error
+  in the banner. The error is now what you see, with how many achievements went through first.
+- **Statistics Steam re-sent while a store was being confirmed were read as already stored**, so
+  if Steam then refused the store, the reload that followed lost the changes -- under a message
+  saying they were still pending. Such a delivery now waits for Steam's answer to the store.
+- **Importing a snapshot got around "I understand that editing statistics can break games".**
+  With the box unticked, an import still staged statistic changes -- into editors that could not
+  then be changed back -- and the next store wrote them. Statistics are now imported only with the
+  box ticked, and the import says how many it left out and why.
+- **Importing a snapshot that changed a protected statistic blocked every store** until a reload
+  happened to clear it. Protected statistics are now skipped, as protected achievements already
+  were.
+- **The Statistics tab had no search box**, though the search filters both lists: Ctrl+F did
+  nothing there, and a search typed on the Achievements tab silently hid statistics. Both tabs
+  now show the same search.
+- **The cached game list was never refreshed.** Once more than 12 hours old it was downloaded
+  again on every start, but the new copy never replaced the old one -- so offline, the first
+  list ever downloaded was all there was.
+- **Reset all stats could be sent after Steam had gone away** while its three questions were on
+  screen. It is now refused, with a message saying nothing was reset.
+- **The picker froze while it checked which games you own.** It did not repaint, take input or
+  notice Steam disconnecting until the whole catalogue had been checked; it now stays responsive
+  throughout.
+- **Names and artwork Steam filled in late could go unshown.** SAM misread the notification Steam
+  sends for them, and dropped some of them.
+- **Closing while a store was still being confirmed** warned that the changes "have not been
+  stored", which in the likely case was untrue. The prompt now says what closing would actually
+  lose, including when a gradual store is still running.
+- **An app ID out of range in the downloaded game list** wrapped round to a different, real app;
+  such an entry is now skipped.
+- **The cache clean-up could delete a download that was being written** at that moment, so it
+  was not cached.
+
+### Changed
+
+- **Confirmations close on their own.** A message such as *Stored 3 achievements* closes after a
+  few seconds -- it is only true of the moment it was raised -- and stays while the pointer or
+  the keyboard is on it. Errors and warnings, including an import that had to leave something
+  out, still wait to be dismissed.
+- **A card with a change waiting to be stored says so**: a *PENDING* label, whose tooltip says
+  whether it will unlock or lock, beside the coloured border that used to be the only sign.
+- **The picker says when it is opening a game**, and a second request to open the same game
+  within three seconds -- the double-click that seemed not to have worked -- no longer opens it
+  twice. A launch that failed can be retried at once.
+- **In the picker, *Manage achievements* is the highlighted button**, since opening a game is
+  what the window is for; *Refresh* is an ordinary one.
+- **Muted and error text are slightly lighter**, so both reach WCAG AA contrast (4.5:1) on every
+  background in the theme.
+- **An import refuses a file far too large to be a snapshot** (over 16 MB) instead of reading it.
+
+### Security
+
+- BinaryFormatter is switched off (`EnableUnsafeBinaryFormatterSerialization`). WPF leaves it on
+  for old clipboard and drag-and-drop formats; SAM never used it. Copying and pasting text still
+  works, checked by hand.
+- **The released assemblies named the folder they were built in**, including the Windows account
+  name of whoever built the release. Release builds now record their paths relative to the
+  repository, and the release script refuses a package that names a folder of the machine that
+  built it. Archives of earlier versions are unchanged.
+
+### Internal / Engineering
+
+- Checked against the real Steam client on Spacewar (app 480), Valve's public test app: unlocking
+  and locking from the window, Steam's answers, increment-only statistics, every kind of reset
+  (each answered exactly once), and two connections to one game. Each write was undone and read back; the record is in
+  `docs/engineering/STEAM_INTEGRATION.md`.
+- Tests carry a category (Unit, Integration, UI, Performance, Release, SteamReal). The SteamReal
+  tests use the real Steam client and run only when `SAM_STEAM_REAL=1` is set; CI never sets it.
+  A Release test checks that every version reference agrees, and a Performance test times the
+  picker's search on a 20,000-game library (about 6 ms per change).
+- CI also builds the Debug configuration and checks NuGet packages for known vulnerabilities, and
+  CodeQL runs only while the repository is public, where code scanning is available.
+- The AppVeyor configuration, inherited from the upstream project and building nothing here, was
+  removed, and so was an icon file nothing referenced (`SAM.API/Pink.ico`).
+- The workflows pin every action to a commit, and their checkout keeps no token. The release
+  script leaves the SteamReal tests out by name, refuses to commit untracked screenshots, key and
+  environment files or local tool settings, requires the GitHub no-reply address as the commit
+  email, and checks the archive again just before uploading it.
+- Engineering notes for maintainers are in `docs/engineering/`.
+
+- `UserStatsReceived` reads the account's steam id from offset 12. 8.2.0 moved it to 16 on the
+  reasoning that a 64-bit value is 8-aligned, but Steam declares `CSteamID` with 1-byte packing;
+  the Steamworks SDK header and Proton's generated Windows layout agree. Nothing reads the field,
+  so nothing visible changes.
+- Every vtable slot SAM calls on its six Steam interfaces -- including all seven that write -- was
+  checked against the Steamworks SDK headers and Proton's Windows ABI, and matches.
+- Ordinary and gradual stores now go through one confirmation path, with at most one answer
+  owed at a time.
+- The launchers release the process handle of the window they start. Two unused interop types
+  were removed.
+
 ## [8.2.0] - 2026-09-25
 
 A reliability and security release, and the result of a second full audit of the codebase.
@@ -405,7 +549,8 @@ changed.
 - Automatic Steam pipe disconnection detection that gates destructive commands once the
   connection is lost.
 
-[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.2.0...HEAD
+[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.3.0...HEAD
+[8.3.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.0.0...v8.1.0
 [8.0.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v7.2.4...v8.0.0

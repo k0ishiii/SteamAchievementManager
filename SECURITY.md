@@ -2,13 +2,14 @@
 
 ## Supported Versions
 
-Security fixes are made against the current `8.2.x` line only. Earlier releases are no
+Security fixes are made against the current `8.3.x` line only. Earlier releases are no
 longer maintained and will not receive backported fixes; please upgrade before reporting
 an issue against them.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 8.2.x   | :white_check_mark: |
+| 8.3.x   | :white_check_mark: |
+| 8.2.x   | :x:                |
 | 8.1.x   | :x:                |
 | 8.0.x   | :x:                |
 | 7.x     | :x:                |
@@ -90,9 +91,39 @@ consulted.
   leading apostrophe, so a spreadsheet shows it as text instead of evaluating it.
 - **Imports.** An unreadable value in a snapshot used to fall back to `false` or `0` — staging a
   lock or a reset — and is now grounds for refusing the whole file.
-- **The Steam install path.** The registry value that everything else is composed from --
+- **The Steam install path.** The registry value that everything else is composed from —
   `steamclient.dll` above all — must now be a fully qualified path; a relative one would have
   been resolved against the working directory.
+
+8.3.0 is the result of a third audit, concentrated on what reaches the user's Steam account
+and on what the application claims about it:
+
+- **What is reported as stored is what was sent.** A change made while Steam was still
+  confirming a store was accepted as stored when the answer arrived, although it had never been
+  sent; a gradual store accepted each achievement before Steam had answered for it. Both now
+  accept only what a store actually sent, once Steam has confirmed it.
+- **The statistics acknowledgement holds for imports.** Importing a snapshot staged statistic
+  changes even with *I understand that editing statistics can break games* unticked, and the next
+  store wrote them. An import now leaves statistics out unless editing is turned on, and skips
+  protected ones.
+- **No write after Steam has gone.** A gradual store now stops the moment Steam disconnects,
+  and Reset all stats — irreversible — is re-checked after its confirmations, which a
+  disconnect can happen underneath.
+- **The native interface layout was verified, not assumed.** Every interface slot the
+  application calls, including every one that writes, was checked against the Steamworks SDK
+  headers and Proton's reimplementation of the Windows ABI.
+- **Imports are bounded** like every other read: a file far larger than any snapshot is refused
+  before it is read.
+- **No write to an account the window was not opened for.** Signing in to another Steam account
+  while SAM was open went unnoticed, and a store would have written to the account now signed
+  in. SAM checks the account before every write and before showing values Steam sends, and
+  writes nothing more after a switch.
+- **The archives no longer name the folder they were built in.** Every assembly shipped up to
+  8.2.0 contained the full path of its build folder, which sits under the builder's user profile
+  and so includes their Windows account name. Release builds now record repository-relative
+  paths, and packaging refuses an archive that names a folder of the machine that built it.
+- **BinaryFormatter is off.** WPF keeps it enabled for old clipboard and drag-and-drop formats;
+  SAM never used it, so it is disabled in the shipped runtime configuration.
 
 No verified vulnerability is currently known in the supported release. That is a statement
 about what has been found, not a claim that none exists — if you find one, the reporting

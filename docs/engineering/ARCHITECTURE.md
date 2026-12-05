@@ -1,0 +1,42 @@
+# Architecture
+
+## Projects and dependencies
+```
+SAM.API  <-  SAM.Core  <-  SAM.UI  <-  SAM.Picker, SAM.Game        SAM.Tests -> all five
+```
+| Project | Responsibility | Must not |
+|---|---|---|
+| `SAM.API` | `steamclient.dll` loading, vtable wrappers (`Wrappers/`, `Interfaces/`), callback pump (`Client`) | contain policy |
+| `SAM.Core` | view models (`ViewModels/`), Steam services behind `ISteamStatsService` / `ISteamLibraryService`, schema and key-values parsing, disk/asset cache, HTTP downloads, snapshots, companion-executable resolution | reference WPF |
+| `SAM.UI` | dark theme (`Theme/Palette.xaml`, `Controls.xaml`, `Icons.xaml`), controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`, `ActiveAccountBadge`), image decoding cache, crash guard | hold app state |
+| `SAM.Picker` | game list window; launches `SAM.Game.exe <appId>` | talk to stats |
+| `SAM.Game` | one game's achievements and statistics, one window per game (`GameInstanceGuard`); started with no argument it hands over to the picker | outlive its pipe |
+
+Both shells are framework-dependent x86 executables published into one flat folder.
+
+## Runtime model
+- **Thread affinity.** Every Steam call happens on the UI thread that opened the pipe. Long work yields the
+  dispatcher (the picker's ownership scan yields at `Background` priority) instead of moving Steam calls to the
+  thread pool. Off-thread work: file I/O, downloads, image decoding, schema parsing.
+- **Callbacks.** A `DispatcherTimer` (100 ms, `Input` priority) calls `RunCallbacks`; subscriber exceptions are
+  isolated and reported through `CrashGuard`.
+- **Store pipeline.** Edits are staged in view models and sent only by Store; acceptance happens on Steam's
+  verdict. See `STEAM_INTEGRATION.md`.
+- **Disposal.** Services refuse outbound calls once disposed; `App.OnExit` disposes the service, then the client.
+
+## Data and files
+- Schemas: `<Steam>\appcache\stats\UserGameStatsSchema_<appId>.bin` (binary key-values, bounded reader).
+- Persona and avatar: `<Steam>\config\loginusers.vdf` and avatar caches, validated before use in a path.
+- Cache: `%AppData%\SAM\Cache\<category>\<shard>\<sha256>.bin` (fallback beside the executable), atomic writes,
+  90-day prune; categories `logos`, `achievements`, `lists`.
+- Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`.
+- Snapshots: JSON or CSV, written on request; imports are staged, never stored directly.
+
+## UI conventions
+- Colours, sizes and styles come only from `SAM.UI/Theme`; text colours keep 4.5:1 contrast on every background.
+- States must be visible without colour alone (labels such as PENDING, PROTECTED, HIDDEN).
+- Confirmations close themselves; errors and warnings stay until dismissed. No modal dialog for a transient result.
+- Every interactive element has an accessible name (`AccessibleNameTests`); documented shortcuts must exist
+  (`KeyboardShortcutTests`).
+- Toolbars use `ToolbarPanel`: one line while it fits, whole groups wrapped to further lines below that; nothing
+  is cut off at any width a window allows (`ToolbarLayoutTests`).

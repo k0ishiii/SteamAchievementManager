@@ -178,8 +178,8 @@ namespace SAM.API.Wrappers
         }
         #endregion
 
-        #region GetSteamUtils004
-        public SteamUtils005 GetSteamUtils004(int pipe)
+        #region GetSteamUtils005
+        public SteamUtils005 GetSteamUtils005(int pipe)
         {
             return this.GetISteamUtils<SteamUtils005>(pipe, "SteamUtils005");
         }

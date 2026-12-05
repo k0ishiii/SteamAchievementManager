@@ -817,7 +817,9 @@ namespace SAM.Tests
         {
             FakeStats steam = new() { InstallPath = null };
             AchievementManagerViewModel manager = new(steam, new FakeDialogService());
-            manager.QueuedStoreDelayForTesting = TimeSpan.FromMilliseconds(200);
+            // The pause before the second item lasts longer than the test, so the cancel always
+            // lands in it rather than racing it on a busy runner.
+            manager.QueuedStoreDelayForTesting = TimeSpan.FromHours(1);
             manager.Load(BuildQueueableSchema(steam));
 
             manager.Achievements.First(a => a.Id == "ACH_A").IsUnlocked = true;
@@ -825,12 +827,13 @@ namespace SAM.Tests
 
             var run = manager.QueuedStoreCommand.ExecuteAsync(null);
 
-            // Give the first item time to store, then cancel before the delay finishes.
-            await Task.Delay(50);
+            // The first item stores and the run waits out the pause; cancel it there.
+            Assert.True(SpinUntil(() => steam.StoredAchievements.Count == 1), "The first item was never stored.");
             Assert.True(manager.IsQueuedStoreRunning);
             manager.CancelQueuedStoreCommand.Execute(null);
 
-            await run;
+            // Bounded: a cancel that failed to stop the run would otherwise wait out the hour.
+            await run.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Single(steam.StoredAchievements);
             Assert.Equal("ACH_A", steam.StoredAchievements[0]);

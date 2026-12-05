@@ -264,23 +264,46 @@ namespace SAM.Tests
         /// The idle deadline restarts with every chunk, so a slow download that keeps making
         /// progress completes even when it takes longer in total than the deadline itself.
         /// </summary>
+        /// <remarks>
+        /// Each gap is a small fraction of the deadline. A busy CI runner can hold the test's
+        /// threads up for well over a second, and a hold-up counts against the gap it falls in:
+        /// 150 ms gaps under a 1 s deadline once failed that way. The download still outlasts
+        /// the deadline, and the test checks that it did; one that finished sooner would prove
+        /// nothing.
+        /// </remarks>
         [Fact]
         public async Task ASlowButSteadyBodyIsNotMistakenForAStalledOne()
         {
+            var deadline = TimeSpan.FromSeconds(3);
+            var body = new StringBuilder();
+            for (var i = 0; i < 40; i++)
+            {
+                body.Append((i % 10).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            var expected = body.ToString();
+
             var uri = StartServer(async stream =>
             {
-                await WriteAsciiAsync(stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n");
-                for (var i = 0; i < 10; i++)
+                await WriteAsciiAsync(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: "
+                    + expected.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "\r\nConnection: close\r\n\r\n");
+                for (var i = 0; i < expected.Length; i++)
                 {
-                    await Task.Delay(150);
-                    await WriteAsciiAsync(stream, i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    await Task.Delay(100);
+                    await WriteAsciiAsync(stream, expected.Substring(i, 1));
                     await stream.FlushAsync();
                 }
             });
 
-            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, TimeSpan.FromMilliseconds(1000), CancellationToken.None);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await HttpDownloader.TryGetBytesAsync(uri, 4096, deadline, CancellationToken.None);
+            watch.Stop();
 
-            Assert.Equal("0123456789", Encoding.ASCII.GetString(result.Data));
+            Assert.True(result.Data != null, $"The download failed after {watch.Elapsed} (transient: {result.IsTransientFailure}).");
+            Assert.Equal(expected, Encoding.ASCII.GetString(result.Data));
+            Assert.True(watch.Elapsed > deadline, $"The download took {watch.Elapsed}, no longer than its {deadline} deadline.");
         }
 
         [Fact]

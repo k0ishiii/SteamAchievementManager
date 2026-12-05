@@ -32,6 +32,17 @@ Both shells are framework-dependent x86 executables published into one flat fold
 - Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`.
 - Snapshots: JSON or CSV, written on request; imports are staged, never stored directly.
 
+## Code conventions
+- C# 12 on .NET 10, x86 only (`Directory.Build.props`); `.editorconfig` holds the formatting rules.
+- Members are qualified with `this.`; booleans are compared explicitly (`== true`, `== false`); private fields
+  are `_PascalCase`.
+- Production `.cs` files carry the zlib licence header (`LICENSE.txt`); test files do not.
+- Non-ASCII characters in C# source are written as Unicode escape sequences, never as literal characters.
+- XML, XAML and MSBuild comments never contain two hyphens in a row: MSBuild and `release.ps1` cannot parse them.
+- Changes go through a branch and a pull request. CI must pass on the pull request's last commit, and `master`
+  moves to that commit by fast-forward, never by force-push. Commit subjects are short and typed (`fix: ...`,
+  `feat: ...`, `docs: ...`).
+
 ## UI conventions
 - Colours, sizes and styles come only from `SAM.UI/Theme`; text colours keep 4.5:1 contrast on every background.
 - States must be visible without colour alone (labels such as PENDING, PROTECTED, HIDDEN).

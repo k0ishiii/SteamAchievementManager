@@ -1,7 +1,6 @@
 # Testing
 
-How SAM is tested, and what to watch for when adding tests. The checklist version is the skill
-`.claude/skills/sam-testing`.
+How SAM is tested, and what to watch for when adding tests.
 
 ## Commands (repository root)
 ```powershell
@@ -42,8 +41,8 @@ $env:SAM_STEAM_REAL = '1'
 dotnet test SAM.sln -c Debug --no-build --filter "Category=SteamReal" --logger "console;verbosity=detailed"
 Remove-Item Env:SAM_STEAM_REAL
 ```
-Run them only when the current request authorizes real Steam work, and record each write in the ledger in
-`STEAM_INTEGRATION.md` (skill `sam-steam-integration`).
+Run them deliberately, following the rules in `STEAM_INTEGRATION.md` ("Changing this code"), and record each
+write in its ledger.
 
 ## Pitfalls in WPF tests
 - Closing `SAM.Game.MainWindow` with unstored changes opens a modal prompt that blocks the shared UI thread:

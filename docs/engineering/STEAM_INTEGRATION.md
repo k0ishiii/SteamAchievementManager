@@ -1,7 +1,7 @@
 # Steam integration
 
-How SAM talks to Steam, what has been verified about it, and the record of every real-Steam test.
-The rules for changing this code are in the skill `.claude/skills/sam-steam-integration`.
+How SAM talks to Steam, what has been verified about it, the rules for changing that code, and the record of
+every real-Steam test.
 
 ## Connection
 - `SAM.API/Steam.cs` reads `HKLM\SOFTWARE\Valve\Steam\InstallPath` (must be fully qualified), loads
@@ -29,7 +29,7 @@ offset 12 because `CSteamID` is packed to 1), `UserStatsStored` 1102.
 `SetAchievement` and `SetStat` only change Steam's local copy; `StoreStats` commits everything set since the last
 store, and Steam answers later with `UserStatsStored` (result 1 = OK, 8 = invalid parameter: Steam has reverted
 and resent its values). Steam attaches no operation id, only the app id, so SAM serialises stores and counts
-outstanding verdicts. The invariants are listed in the skill; the tests that pin them live in
+outstanding verdicts. The invariants are listed under "Changing this code"; the tests that pin them live in
 `AchievementManagerIntegrityTests` and `AchievementManagerViewModelTests`.
 
 `ResetAllStats` also stores and gets a verdict of its own; `ResetAllAsync` books that verdict like an abandoned
@@ -47,6 +47,41 @@ So a second SAM window on the same game could take the other window's verdict fo
 manager window per game (`SAM.Game/GameInstanceGuard.cs`): a second start brings the open window forward. The
 game itself, or another tool, storing while SAM waits for a verdict is still indistinguishable (KI-7 in
 `KNOWN_ISSUES.md`).
+
+## Changing this code
+Native interop (`SAM.API`):
+- Every vtable slot, delegate signature and callback struct must match the Windows ABI. Check a change against
+  the Steamworks SDK header for that interface version (mirror: github.com/rlabrecque/SteamworksSDK) and
+  Proton's `lsteamclient` Windows layout, cite the source in a code comment, and add a layout test to
+  `SteamInteropTests`.
+- Calls are x86 `thiscall`: the object pointer is the delegate's first parameter. C++ overloads appear in the
+  MSVC vtable in reverse declaration order (the float `GetStat`/`SetStat` before the int32 ones).
+- Callback structs are packed to 8, but `CSteamID` and `CGameID` are packed to 1: a steam id after an `int` sits
+  at offset 12, not 16. Every `bool` crossing the boundary is marshalled as `I1`.
+- Strings Steam returns are borrowed: copy them at once, never free them. Buffers passed to Steam are bounded.
+
+Store pipeline (`AchievementManagerViewModel`):
+1. A store accepts only what it sent (`Store`/`AcceptStored` on the achievement and statistic view models); an
+   edit made while a verdict is pending stays pending.
+2. At most one store waits for a verdict. A gradual store waits for each item's verdict before the next, and
+   skips items the user put back or that became protected.
+3. A store that times out (30 s) is abandoned; its late verdict is dropped for 2 minutes, so it cannot settle a
+   later store.
+4. `UserStatsReceived` deliveries that arrive while a store is pending are deferred until its verdict.
+5. Disconnect and shutdown abandon the pending store, record the new state, and cancel a gradual store last
+   (cancelling can resume it inline).
+6. Every change here gets a fake-based regression test (`FakeStats`, `AutoConfirmStore = false` to hold
+   verdicts), checked by restoring the old behaviour and watching the test fail.
+
+Real-Steam tests write to the signed-in account, so they are run deliberately, never by CI (`TESTING.md`):
+- Spacewar (480), Valve's test app, unless the owner names another game. Never a ranked, competitive or
+  multiplayer game, never several games or the whole library in one operation.
+- Before any write, read the values through a fresh load and record them in the ledger below.
+- Allowed writes: unlock a locked achievement and lock it again; change a statistic that is neither
+  increment-only nor protected or server-set, then restore it. Check each write and each restoration with a
+  fresh load, not the screen state.
+- Never on a real game: reset all stats, increment-only statistics, protected or server-set statistics.
+- An unexpected result stops all writing until it is understood.
 
 ## Real Steam test ledger
 Every real write, in order. "Fresh read" means values read back through a new load, not the screen state.

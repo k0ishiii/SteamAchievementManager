@@ -63,6 +63,10 @@ Run them only when the current request authorizes real Steam work, and record ea
   what the premise needs and repeat only a run in which it failed, three runs at most; a run in which it held
   gives the verdict at once (`HttpDownloaderTests.ASlowButSteadyBodyIsNotMistakenForAStalledOne` notes when each
   part was sent).
+- A class that times real waits (deadlines, stalls, delayed cancellations) joins
+  `[Collection(TimingCollection.Name)]`, which xUnit runs alone after every other collection. Tests running in
+  parallel can delay its threads for seconds: `HttpDownloaderTests` failed twice in CI while the run as a whole
+  never paused for more than 2.6 s.
 - `ThemedWindow` shrinks and re-centres a `CenterScreen` window that does not fit the work area (DECISIONS 18).
   Windows a test parks off screen (`WindowStartupLocation.Manual`, `Left`/`Top` at -32000) are left alone.
 - XML, XAML and props comments must not contain two hyphens in a row: MSBuild and `release.ps1` fail to parse

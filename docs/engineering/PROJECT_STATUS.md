@@ -15,8 +15,9 @@ Single source of truth for where the project stands. Update it after every miles
   (SteamReal, opt-in), 0 failed. CI runs on the x86 .NET 8 SDK.
 - **Since the release, on `master`:** the test packages (Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3,
   xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8); SAM's calls into Windows load
-  their DLLs from System32 only (pull request 10), with two new tests, 611 in all; the slow-download test repeats
-  a run that a stalled CI runner left inconclusive. Unreleased.
+  their DLLs from System32 only (pull request 10), with two new tests, 611 in all; the timing tests run alone after
+  the others, and the slow-download test repeats a run that a stall left inconclusive (pull request 11).
+  Unreleased.
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.

@@ -47,10 +47,10 @@ jobs:
 
       # Only builds, so the x64 SDK the runner prefers is enough: it builds the x86 projects as
       # well as an x86 SDK does. The test host is what needs x86 (ci.yml).
-      - name: Set up .NET 8 SDK
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -58,7 +58,7 @@ jobs:
           languages: csharp
 
       # A manual build, rather than the autobuild action: the solution only targets a
-      # net8.0-windows / x86 platform, which is more reliable to spell out explicitly than
+      # net10.0-windows / x86 platform, which is more reliable to spell out explicitly than
       # to leave to autobuild's own guesswork.
       - name: Restore dependencies
         run: dotnet restore SAM.sln

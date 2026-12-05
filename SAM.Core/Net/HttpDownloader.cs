@@ -88,7 +88,7 @@ namespace SAM.Core.Net
             // MaxConnectionsPerServer below is the whole of it. There used to be a
             // ServicePointManager.DefaultConnectionLimit assignment here, carried over from a
             // .NET Framework idiom along with a comment describing that framework -- but this
-            // project targets .NET 8, where HttpClient runs on SocketsHttpHandler and never
+            // project targets modern .NET, where HttpClient runs on SocketsHttpHandler and never
             // consults ServicePointManager, so the assignment did nothing and the comment
             // explained behaviour the application did not have.
             HttpClientHandler handler = new()

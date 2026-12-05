@@ -159,7 +159,7 @@ namespace SAM.Picker
                 "Windows would not allow SAM.Game.exe to start. It may be blocked by security software, " +
                 "or the folder may be read-protected.",
             _ =>
-                "SAM.Game.exe could not be started. Check that the .NET 8 Desktop Runtime (x86) is installed.",
+                "SAM.Game.exe could not be started. Check that the .NET 10 Desktop Runtime (x86) is installed.",
         };
 
         private void OnErrorRaised(string message)

@@ -52,7 +52,7 @@ body:
     attributes:
       label: .NET Runtime
       description: The version reported by the .NET Desktop Runtime installer, or `dotnet --info`.
-      placeholder: ".NET Desktop Runtime 8.0.x (x86)"
+      placeholder: ".NET Desktop Runtime 10.0.x (x86)"
     validations:
       required: true
 

@@ -36,10 +36,10 @@ jobs:
       # an x86 runtime through an input that version does not have. The request was ignored
       # (a warning in the log), and the test host ran on whatever x86 .NET the runner image
       # carried; with Microsoft.NET.Test.Sdk 18 it picked up the x64 hostfxr.dll and failed.
-      - name: Set up the .NET 8 SDK (x86)
+      - name: Set up the .NET 10 SDK (x86)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
           architecture: x86
 
       - name: Check the SDK on PATH is the x86 one

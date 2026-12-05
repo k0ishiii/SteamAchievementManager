@@ -468,13 +468,13 @@ try {
         if ($options.PSObject.Properties.Name -contains 'frameworks') { $frameworks += $options.frameworks }
         if ($options.PSObject.Properties.Name -contains 'framework') { $frameworks += $options.framework }
 
-        $desktop = $frameworks | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -like '8.0.*' }
+        $desktop = $frameworks | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -like '10.0.*' }
         if (-not $desktop) {
-            throw "$($runtimeConfig.Name) does not target the .NET 8 Desktop Runtime."
+            throw "$($runtimeConfig.Name) does not target the .NET 10 Desktop Runtime."
         }
     }
 
-    Write-Ok "Every binary is x86 and stamped $expectedFileVersion; both shells target the .NET 8 Desktop Runtime."
+    Write-Ok "Every binary is x86 and stamped $expectedFileVersion; both shells target the .NET 10 Desktop Runtime."
 
     # ------------------------------------------------------------
     Write-Step 'Checking the package names no folder of this machine'
@@ -582,7 +582,7 @@ try {
         '',
         ('- **Archive**: `{0}` ({1:N0} bytes)' -f (Split-Path -Leaf $ZipPath), $zipInfo.Length),
         '- **Layout**: both executables in one folder; extract the whole archive and run `SAM.Picker.exe`',
-        '- **Runtime**: framework-dependent; requires the .NET 8 Desktop Runtime **(x86)**',
+        '- **Runtime**: framework-dependent; requires the .NET 10 Desktop Runtime **(x86)**',
         ('- **SHA-256**: `{0}`' -f $sha)
     ) -join "`n"
 

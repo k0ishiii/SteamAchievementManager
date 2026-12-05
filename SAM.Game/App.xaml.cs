@@ -239,7 +239,7 @@ namespace SAM.Game
                 failure == PickerLaunchFailure.NotFound
                     ? "Could not find SAM.Picker.exe. Extract the whole download and keep its files together, " +
                       "then run SAM.Picker.exe."
-                    : "SAM.Picker.exe could not be started. Check that the .NET 8 Desktop Runtime (x86) is installed.",
+                    : "SAM.Picker.exe could not be started. Check that the .NET 10 Desktop Runtime (x86) is installed.",
                 "Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

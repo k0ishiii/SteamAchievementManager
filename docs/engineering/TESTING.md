@@ -84,12 +84,13 @@ dotnet build SAM.sln -c Debug -p:Platform=x86 -p:AnalysisMode=All -p:GenerateDoc
 ```
 
 Compare the log with one built from the commit before the change, by file, rule and message rather than by line
-number: a change should add nothing it cannot explain. Since pull request 10 the pass reports 535 warnings and no
-errors, all reviewed:
+number: a change should add nothing it cannot explain. On .NET 10 the pass reports 549 warnings and no errors
+(535 on .NET 8; .NET 10's analyzers add CA1515 and CA2263), all reviewed:
 - Design and style rules the code does not follow on purpose: delegate-typed events, visible fields in the Steam
   wrapper, schema and key-value types, equality members on interop structs, catch-all handlers where a failure
   must be reported or survived rather than end the program (callback pump, start-up, crash guard, commands,
-  cache, file and image work), naming, and suggested rewrites such as `ThrowIfNull`.
+  cache, file and image work), public types in the shells that could be internal (CA1515; the tests use most of
+  them), naming, and suggested rewrites such as `ThrowIfNull` and generic overloads (CA2263).
 - False positives: CA1508 in `Client` (`CreateInterface` returns null when Steam lacks the interface); CA2000 on
   the game guard's mutex and the downloader's handler, which their owners dispose; CA2213 and CA1001 on
   `CancellationTokenSource` and `SemaphoreSlim` fields that are cancelled but not disposed, so that work still

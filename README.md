@@ -3,15 +3,16 @@
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Version](https://img.shields.io/badge/version-8.3.0-blue.svg)](CHANGELOG.md)
-[![Tests](https://img.shields.io/badge/tests-605%20passing-brightgreen.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 [![License: zlib](https://img.shields.io/badge/License-zlib-lightgrey.svg)](LICENSE.txt)
-[![Steam API](https://img.shields.io/badge/Steam-API%20compatible-1b2838?logo=steam)](https://partner.steamgames.com/)
 
 A tool for viewing and editing your own achievements and statistics for games you own on
 Steam, entirely through Steam's own local API — no save-file editing, no memory patching.
 
-This is a complete rewrite of the original 2008-era WinForms tool onto .NET 8 and WPF, with
-a redesigned, testable architecture underneath it.
+This is a modified version of [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager)
+by Rick Gibbed. The upstream code (version 7.0) is a WinForms application on .NET Framework
+4.8; this version rebuilds it on .NET 8 and WPF, with a redesigned, testable architecture
+underneath. It is not made or endorsed by the original author, nor by Valve. See
+[License and attribution](#license-and-attribution).
 
 ---
 
@@ -36,11 +37,11 @@ models actually depend on, and the WPF-specific pieces (theme, custom controls, 
 decoding) live in `SAM.UI`, shared by both shells. See
 [Project Structure](#project-structure) below for the full breakdown.
 
-## Legacy vs. Modern
+## Compared with upstream
 
-| | Legacy SAM (2008, WinForms) | SAM 8.3.0 (this project) |
+| | Upstream SAM 7.0 (gibbed, WinForms) | SAM 8.3.0 (this project) |
 | --- | --- | --- |
-| **Framework** | .NET Framework 3.5, WinForms | .NET 8, WPF, C# 12 |
+| **Framework** | .NET Framework 4.8, WinForms | .NET 8, WPF, C# 12 |
 | **UI** | Standard light-themed WinForms controls | Dark-themed WPF UI, virtualized card/row lists, keyboard shortcuts and access keys, screen-reader labels |
 | **Performance** | Every list item's full-size art loaded and held; UI controls rebuilt on every keystroke while searching | Virtualized wrap panel with an overscan buffer, an LRU byte-budgeted image cache, off-UI-thread image decoding, a single `Reset` per search/filter pass |
 | **Thread Safety** | Native calls could end up running on the GC finalizer thread | Strict UI-thread affinity for native calls, with an off-thread decode path that hands back to the UI thread deliberately |
@@ -102,7 +103,9 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Installation
 
-1. Download the release archive — `SteamAchievementManager-<version>-win-x86.zip`.
+1. Download the release archive, `SteamAchievementManager-<version>-win-x86.zip`, and its
+   `.sha256` file from the repository's [Releases](https://github.com/k0ishiii/SteamAchievementManager/releases)
+   page. The repository is private: the page opens only for accounts with access to it.
 2. Extract **the whole archive**, keeping its files together in one folder, anywhere
    **outside** your Steam installation folder. SAM refuses to run from the Steam folder itself,
    so that it can never be mistaken for part of Steam.
@@ -132,6 +135,11 @@ somewhere else, or a double-click from Explorer all behave the same.
 There is no installer and nothing is written to the registry. Downloaded artwork and the
 game list are cached under `%AppData%\SAM\Cache`, or beside the executable when that
 location is not writable; deleting either is safe.
+
+SAM has no account or service of its own and sends no telemetry. Apart from the local Steam
+client, it contacts only `gib.me`, for the master game list the original author maintains,
+and Steam's content servers, for game artwork and your avatar. When the game list cannot be
+downloaded, the last cached copy is used.
 
 ## Usage
 
@@ -176,21 +184,45 @@ skipped, exactly as they are when edited by hand.
 > Achievements Steam marks as protected cannot be changed by any third-party tool, including
 > this one. They are listed, but they will not accept an edit.
 
+## Limitations
+
+- Windows only, and only with the **x86** .NET 8 Desktop Runtime (see above).
+- SAM works only through a running Steam client, on the games the signed-in account owns.
+  When Steam goes away, every command that writes is disabled until SAM is reopened.
+- Steam decides what may change. Protected achievements and statistics that only a game
+  server may write cannot be changed; an increment-only statistic cannot go down, and every
+  value must respect the limits the game declared. A store Steam refuses is reported as
+  refused.
+- One window per game, and the game itself should be closed while you edit it (see
+  [Usage](#usage)).
+- The picker needs the master game list from `gib.me`: on a first run without network
+  access, there is no list to show.
+- Open problems that are known but not yet fixed are listed in
+  [docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
+
+## Reporting problems
+
+Report bugs and suggestions on the repository's
+[issue tracker](https://github.com/k0ishiii/SteamAchievementManager/issues); the templates ask
+for the SAM and Windows versions and the steps that lead to the problem. Report a security
+problem privately instead, as [SECURITY.md](SECURITY.md) describes.
+
 ## Building & Testing
 
-```bash
+Building needs Windows and the .NET 8 SDK; the solution cannot be built on Linux or macOS,
+because every project targets x86 (see above). Running the tests also needs the **x86** .NET 8
+runtime: the test host loads both shells, so it is a 32-bit process too.
+
+```powershell
 git clone https://github.com/k0ishiii/SteamAchievementManager.git
 cd SteamAchievementManager
 dotnet restore SAM.sln
-dotnet build SAM.sln -c Release
-dotnet test SAM.sln
+dotnet build SAM.sln -c Release -p:Platform=x86
+dotnet test SAM.sln -c Release --no-build
 ```
 
-`dotnet build SAM.sln -t:Rebuild` forces a full rebuild of every project (Debug and Release
-are both expected to complete with 0 warnings and 0 errors). Building requires the .NET 8
-SDK and, because of the x86 platform requirement above, a Windows machine — the solution
-cannot be built on Linux or macOS. Running the tests also needs the **x86** .NET 8 runtime:
-the test host loads both shells, so it is a 32-bit process too.
+Add `-t:Rebuild` to the build to rebuild every project from scratch. Debug and Release are
+both expected to build with 0 warnings and 0 errors.
 
 The tests never talk to Steam unless you ask them to. Everything that would reach the Steam
 client is replaced by fakes, so running the suite cannot change anything on your account. The
@@ -221,13 +253,23 @@ create the GitHub release.
 | **SAM.UI** | The shared WPF layer: the dark theme, custom controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`), value converters, and the in-memory image cache. |
 | **SAM.Picker** | The game-picker shell — lists owned games and launches `SAM.Game` for the one you choose. Application entry point. |
 | **SAM.Game** | The achievement & statistics manager shell for a single game. Application entry point. |
-| **SAM.Tests** | The xunit test suite — 605 tests covering the view models, caching, parsing, the interop layer's contracts, the launchers, and the WPF controls and bindings. |
+| **SAM.Tests** | The xUnit test suite, covering the view models, caching, parsing, the interop layer's contracts, the launchers, and the WPF controls and bindings. |
+
+Engineering notes (architecture, Steam integration, testing, the release process and the
+project's status) are in [docs/engineering](docs/engineering).
 
 ## Security
 
 See [SECURITY.md](SECURITY.md) for supported versions and how to report a vulnerability
 privately.
 
-## License
+## License and attribution
 
-Licensed under the [zlib License](LICENSE.txt).
+Licensed under the [zlib License](LICENSE.txt), the licence of the original project.
+
+- Steam Achievement Manager was written by Rick Gibbed; the original code is at
+  [gibbed/SteamAchievementManager](https://github.com/gibbed/SteamAchievementManager).
+- This is an altered version, not the original software: the code has been largely rewritten
+  and extended since it was forked. [CHANGELOG.md](CHANGELOG.md) and the Git history record
+  the changes.
+- Steam is a trademark of Valve Corporation. This project is not affiliated with Valve.

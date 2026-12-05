@@ -13,6 +13,9 @@ A correctness release from a third audit, looking hardest at the moment between 
 store and Steam answering, then checked against the real Steam client and on screen. Every defect
 below was reproduced by a test before it was fixed; the suite grew from 519 to 609 tests.
 
+8.3.0 still runs on .NET 8, which Microsoft stopped supporting on 10 November 2026; install the
+last .NET 8 update (8.0.34). Moving to .NET 10 is the open item KI-8.
+
 ### Fixed
 
 - **Signing in to another Steam account while SAM was open went unnoticed.** The window kept

@@ -97,7 +97,10 @@ decoding) live in `SAM.UI`, shared by both shells. See
 - **Operating system:** Windows 10 (1809+) or Windows 11.
 - **Runtime:** [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0).
   The **x86** build specifically — SAM talks to Steam's 32-bit `steamclient.dll` directly,
-  so the x64 runtime cannot run it.
+  so the x64 runtime cannot run it. Microsoft ended support for .NET 8 on 10 November 2026:
+  install its last update (8.0.34 or later), and note that it receives no further security
+  fixes. Moving SAM to .NET 10 is tracked as KI-8 in
+  [docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
 - **Steam:** installed, running, and logged into the account that owns the games you want
   to manage.
 
@@ -186,7 +189,8 @@ skipped, exactly as they are when edited by hand.
 
 ## Limitations
 
-- Windows only, and only with the **x86** .NET 8 Desktop Runtime (see above).
+- Windows only, and only with the **x86** .NET 8 Desktop Runtime (see above), which Microsoft no
+  longer supports.
 - SAM works only through a running Steam client, on the games the signed-in account owns.
   When Steam goes away, every command that writes is disabled until SAM is reopened.
 - Steam decides what may change. Protected achievements and statistics that only a game

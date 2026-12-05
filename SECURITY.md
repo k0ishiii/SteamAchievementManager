@@ -11,6 +11,10 @@ latest release before reporting it.
 | 8.3.x   | :white_check_mark: |
 | < 8.3   | :x:                |
 
+SAM 8.3.x runs on .NET 8, which Microsoft stopped supporting on 10 November 2026: flaws in the
+.NET 8 runtime itself are no longer fixed. Moving to .NET 10 is tracked as KI-8 in
+[docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
+
 ## Reporting a Vulnerability
 
 The repository is private: only the people who have access to it can read this policy, see its

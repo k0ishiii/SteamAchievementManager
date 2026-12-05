@@ -25,25 +25,29 @@ jobs:
       # tag moved later cannot change what runs here; Dependabot proposes each update. The
       # checkout keeps no token in the working copy: nothing after it pushes.
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Set up .NET 8 SDK
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
-        with:
-          dotnet-version: "8.0.x"
-
-      # The whole solution is x86 (steamclient.dll is a 32-bit module), and SAM.Tests loads the
-      # two shells, so the test host is a 32-bit process and needs a 32-bit runtime. The SDK
-      # above is x64 only. Without this the test step fails on a missing hostfxr.dll -- an error
-      # that looks nothing like a test failure -- and until now the job depended on the runner
-      # image happening to ship an x86 runtime rather than asking for one.
-      - name: Set up the x86 .NET runtime for the test host
-        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      # The whole solution is x86 (steamclient.dll is a 32-bit module) and SAM.Tests loads the
+      # two shells, so the test host is a 32-bit process and needs a 32-bit .NET. The x86 SDK
+      # goes first on PATH and runs every step below: build, tests and test host all use the
+      # .NET this step installs. The job used to install the x64 SDK and ask setup-dotnet v4 for
+      # an x86 runtime through an input that version does not have. The request was ignored
+      # (a warning in the log), and the test host ran on whatever x86 .NET the runner image
+      # carried; with Microsoft.NET.Test.Sdk 18 it picked up the x64 hostfxr.dll and failed.
+      - name: Set up the .NET 8 SDK (x86)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "8.0.x"
           architecture: x86
+
+      - name: Check the SDK on PATH is the x86 one
+        shell: pwsh
+        run: |
+          $info = dotnet --info | Out-String
+          Write-Output $info
+          if ($info -notmatch 'RID: +win-x86') { throw 'The .NET SDK on PATH is not the x86 one.' }
 
       - name: Restore dependencies
         run: dotnet restore SAM.sln

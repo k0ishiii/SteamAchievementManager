@@ -6,17 +6,31 @@ on:
   pull_request:
     branches: [ master ]
 
+# Read access is all the job needs; nothing it runs may write to the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request makes an older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
-    name: Build & Test (Release, x86)
+    name: Build & Test (x86)
     runs-on: windows-latest
 
     steps:
+      # Actions are pinned to the commit a release tag named when it was chosen (the comment), so a
+      # tag moved later cannot change what runs here; Dependabot proposes each update. The
+      # checkout keeps no token in the working copy: nothing after it pushes.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Set up .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
 
@@ -26,7 +40,7 @@ jobs:
       # that looks nothing like a test failure -- and until now the job depended on the runner
       # image happening to ship an x86 runtime rather than asking for one.
       - name: Set up the x86 .NET runtime for the test host
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
           architecture: x86
@@ -34,10 +48,25 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore SAM.sln
 
+      # Fails the job when any package the solution uses, directly or through another package,
+      # has a known vulnerability in the NuGet advisory database.
+      - name: Check packages for known vulnerabilities
+        shell: pwsh
+        run: |
+          $report = dotnet list SAM.sln package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Output $report
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet list package failed.' }
+          if ($report -match 'has the following vulnerable packages') { throw 'A package with a known vulnerability is in use.' }
+
       # The solution only declares an x86 platform (steamclient.dll is a 32-bit native
       # module), so Platform=x86 is spelled out explicitly rather than left to inference.
-      - name: Build
+      - name: Build (Debug)
+        run: dotnet build SAM.sln --configuration Debug --no-restore /p:Platform=x86
+
+      - name: Build (Release)
         run: dotnet build SAM.sln --configuration Release --no-restore /p:Platform=x86
 
-      - name: Test
-        run: dotnet test SAM.sln --configuration Release --no-build --verbosity normal
+      # SteamReal tests need the Steam client and a signed-in account. They skip themselves
+      # unless SAM_STEAM_REAL=1, which CI never sets; the filter keeps them out regardless.
+      - name: Test (Release)
+        run: dotnet test SAM.sln --configuration Release --no-build --verbosity normal --filter "Category!=SteamReal"

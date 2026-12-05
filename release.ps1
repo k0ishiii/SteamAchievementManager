@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 # CONFIGURATION
 # ============================================================
 
-$Version = '8.2.0'
+$Version = '8.3.0'
 $Tag = "v$Version"
 
 $ExpectedGitHubOwner = 'k0ishiii'
@@ -298,6 +298,13 @@ try {
                 throw "The git identity appears to belong to an AI provider ('$gitName <$gitEmail>'). Aborting."
             }
         }
+
+        # Commits are published with their author's address. The owner's GitHub no-reply address
+        # keeps a personal one out of the public history.
+        $noReply = '^\d+\+' + [regex]::Escape($ExpectedGitHubOwner) + '@users\.noreply\.github\.com$'
+        if ($gitEmail -notmatch $noReply) {
+            throw "The git email '$gitEmail' is not the GitHub no-reply address of '$ExpectedGitHubOwner'."
+        }
         Write-Host "Git identity: $gitName <$gitEmail>"
 
         $ghUser = gh api user --jq '.login'
@@ -354,8 +361,11 @@ try {
     # ------------------------------------------------------------
     Write-Step 'Running the test suite (Release, x86)'
 
-    Invoke-NativeChecked dotnet @('test', $Solution, '-c', 'Release', '--no-build', '--nologo', '--verbosity', 'minimal')
-    Write-Ok 'Test suite passed.'
+    # The tests that write to the real Steam account are left out by name, not only by their
+    # opt-in switch: a SAM_STEAM_REAL left set in this shell must not turn a release into a run
+    # of real writes.
+    Invoke-NativeChecked dotnet @('test', $Solution, '-c', 'Release', '--no-build', '--nologo', '--verbosity', 'minimal', '--filter', 'Category!=SteamReal')
+    Write-Ok 'Test suite passed (SteamReal tests excluded).'
 
     # ------------------------------------------------------------
     Write-Step 'Publishing SAM.Picker and SAM.Game for win-x86'
@@ -443,6 +453,33 @@ try {
     }
 
     Write-Ok "Every binary is x86 and stamped $expectedFileVersion; both shells target the .NET 8 Desktop Runtime."
+
+    # ------------------------------------------------------------
+    Write-Step 'Checking the package names no folder of this machine'
+
+    # Release builds map their own paths to /_/ (Directory.Build.props); this catches anything
+    # that still carries the folder the release was built in, or the builder's user profile,
+    # whose name is the account name. Searched as bytes, as 8-bit and as UTF-16 text, either
+    # slash, any case.
+    $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+    $localPaths = @($RepoRoot, $env:USERPROFILE) |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        ForEach-Object { $_.TrimEnd('\', '/') } |
+        ForEach-Object { $_, $_.Replace('\', '/') } |
+        Select-Object -Unique
+    foreach ($file in Get-ChildItem -LiteralPath $PackageRoot -File) {
+        $content = $latin1.GetString([System.IO.File]::ReadAllBytes($file.FullName))
+        foreach ($path in $localPaths) {
+            $wide = -join ($path.ToCharArray() | ForEach-Object { [string]$_ + [char]0 })
+            foreach ($form in @($path, $wide)) {
+                if ($content.IndexOf($form, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    throw "$($file.Name) contains a local path of this machine ($path)."
+                }
+            }
+        }
+    }
+
+    Write-Ok 'No shipped file names the build folder or the user profile.'
 
     # ------------------------------------------------------------
     Write-Step 'Creating the release ZIP'
@@ -565,6 +602,21 @@ try {
     # release commit tracked it. Untracking whatever of it is still in the index is what lets
     # the ignore rule take effect -- after that, staging everything cannot sweep it in again.
     Invoke-NativeChecked git @('rm', '-r', '--cached', '--ignore-unmatch', '--quiet', '--', '.release-work')
+
+    # Staging everything would also take any new file nobody meant to publish. Those most likely
+    # to hold something private are refused outright: screenshots (SAM's show the account),
+    # environment and key files, and local tool settings. One that belongs in the release is
+    # added by hand first.
+    $risky = @(git ls-files --others --exclude-standard) | Where-Object {
+        $_ -match '\.(png|jpe?g|gif|bmp|webp|pfx|p12|pem|key)$' -or
+        $_ -match '(^|/)\.env(\.|$)' -or
+        $_ -match '(^|/)(settings\.local\.json|CLAUDE\.local\.md)$'
+    }
+    if ($risky) {
+        $risky | ForEach-Object { Write-Host "  untracked: $_" -ForegroundColor Red }
+        throw 'Untracked files that may hold private data would be swept into the release commit.'
+    }
+
     Invoke-NativeChecked git @('add', '-A')
     $staged = git diff --cached --name-only
     if ([string]::IsNullOrWhiteSpace($staged)) { throw 'Nothing is staged for the release commit.' }
@@ -577,6 +629,15 @@ try {
 
     # ------------------------------------------------------------
     Write-Step 'Publishing the GitHub release'
+
+    # The archive sat on disk through the confirmation prompt and the push. What is uploaded
+    # must still be what was verified, and what the checksum file and the notes describe.
+    if ((Get-FileSha256 $ZipPath) -ne $sha) {
+        throw "$(Split-Path -Leaf $ZipPath) changed after it was verified; nothing was uploaded."
+    }
+    if ([System.IO.File]::ReadAllText($ShaPath) -ne ("{0}  {1}`n" -f $sha, (Split-Path -Leaf $ZipPath))) {
+        throw "$(Split-Path -Leaf $ShaPath) no longer matches the verified archive; nothing was uploaded."
+    }
 
     Invoke-NativeChecked gh @(
         'release', 'create', $Tag, $ZipPath, $ShaPath,

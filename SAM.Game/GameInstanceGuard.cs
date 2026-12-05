@@ -217,28 +217,35 @@ namespace SAM.Game
             public delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
 
             [DllImport("user32.dll", SetLastError = true)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
 
             [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool SetProp(IntPtr window, string name, IntPtr data);
 
             [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             public static extern IntPtr GetProp(IntPtr window, string name);
 
             [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             public static extern IntPtr RemoveProp(IntPtr window, string name);
 
             [DllImport("user32.dll")]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool IsIconic(IntPtr window);
 
             [DllImport("user32.dll")]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool ShowWindowAsync(IntPtr window, int command);
 
             [DllImport("user32.dll")]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             public static extern bool SetForegroundWindow(IntPtr window);
         }

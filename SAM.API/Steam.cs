@@ -32,12 +32,15 @@ namespace SAM.API
         private struct Native
         {
             [DllImport("kernel32.dll", SetLastError = true, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             internal static extern IntPtr GetProcAddress(IntPtr module, string name);
 
             [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             internal static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
 
             [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+            [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
             [return: MarshalAs(UnmanagedType.Bool)]
             internal static extern bool SetDllDirectory(string path);
 

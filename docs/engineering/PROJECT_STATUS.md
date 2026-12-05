@@ -46,10 +46,10 @@ Single source of truth for where the project stands. Update it after every miles
 | Release | v8.3.0 tagged, published and re-verified from a fresh download; `release.ps1` now tags only a commit CI passed on |
 
 ## Outstanding
-1. Release 9.0.0, the first on .NET 10 (DECISIONS 21). The full suite and the package checks pass on .NET 10,
-   locally and in CI. Before it ships: the running app with Steam signed in, the SteamReal tests on .NET 10, and
-   the owner's go-ahead for a new major version, since users must install the .NET 10 Desktop Runtime (x86)
-   instead of the .NET 8 one.
+1. Release 9.0.0, the first on .NET 10 (DECISIONS 21). The full suite passes on .NET 10 locally and in CI, and
+   the package checks locally. Before it ships: the running app with Steam signed in, the SteamReal tests on
+   .NET 10, and the owner's go-ahead for a new major version, since users must install the .NET 10 Desktop
+   Runtime (x86) instead of the .NET 8 one.
 
 ## Known limitations
 - `KNOWN_ISSUES.md`: KI-3 (callback payload size unchecked), KI-6 (150 % scaling not yet seen on screen), KI-7 (a

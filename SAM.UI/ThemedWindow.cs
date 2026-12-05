@@ -48,11 +48,50 @@ namespace SAM.UI
         {
             base.OnSourceInitialized(e);
 
+            this.FitToWorkArea();
+
             DarkTitleBar.Apply(
                 this,
                 ResolveColor("Color.Bg.Surface", Colors.Black),
                 ResolveColor("Color.Border.Subtle", Colors.Black),
                 ResolveColor("Color.Text.Primary", Colors.White));
+        }
+
+        /// <summary>
+        /// Keeps a window the application centres on screen inside the work area of its monitor.
+        /// </summary>
+        /// <remarks>
+        /// By now WPF has centred the window on the monitor under the mouse, without asking whether
+        /// it fits: a window taller than the work area opened with its title bar above the top of
+        /// the screen, out of reach. A 1080p display at 150 % scaling leaves about 1280 by 688
+        /// units, less than either shell asks for. Such a window is shrunk to the work area, never
+        /// below its minimum size, and centred again; when even its minimum size does not fit, it
+        /// is put against the top of the work area so the title bar stays on screen. A window
+        /// placed by hand, or sized to its content, is left as it is.
+        /// </remarks>
+        private void FitToWorkArea()
+        {
+            if (this.WindowStartupLocation != WindowStartupLocation.CenterScreen ||
+                this.WindowState != WindowState.Normal ||
+                double.IsNaN(this.Width) == true ||
+                double.IsNaN(this.Height) == true)
+            {
+                return;
+            }
+
+            var workArea = MonitorWorkArea.Of(this);
+            if (workArea.IsEmpty == true ||
+                (this.Width <= workArea.Width && this.Height <= workArea.Height))
+            {
+                return;
+            }
+
+            var width = Math.Max(this.MinWidth, Math.Min(this.Width, workArea.Width));
+            var height = Math.Max(this.MinHeight, Math.Min(this.Height, workArea.Height));
+            this.Width = width;
+            this.Height = height;
+            this.Left = workArea.Left + Math.Max(0, (workArea.Width - width) / 2);
+            this.Top = workArea.Top + Math.Max(0, (workArea.Height - height) / 2);
         }
 
         private static Brush Resolve(string key, Brush fallback)

@@ -32,8 +32,10 @@ on its GitHub release. `-PackageOnly` makes no commit, tag, push or release.
    then reports it cannot reach Steam) and the files match the archive layout in `README.md`.
 2. `Get-FileHash <zip> -Algorithm SHA256` equals the `.sha256` file.
 3. `dotnet list SAM.sln package --vulnerable --include-transitive` reports nothing.
-4. `gitleaks detect` (if installed) finds no secret in the history about to be pushed.
-5. CI has passed on the exact commit that will be tagged:
+4. The strict analyzer pass (`TESTING.md`) has no finding since the last release that the changes cannot explain.
+5. `gitleaks git . --redact` (if installed; `gitleaks detect` before version 8.19) finds no secret in the history
+   about to be pushed.
+6. CI has passed on the exact commit that will be tagged:
    `gh run list --workflow ci.yml --commit <sha>`. Nothing is tagged or published while it is red or running.
 
 ## Publish

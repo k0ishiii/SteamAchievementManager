@@ -1,7 +1,7 @@
 name: Bug Report
 description: Report something that isn't working as expected.
 title: "[Bug]: "
-labels: ["bug", "triage"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
@@ -60,8 +60,8 @@ body:
     id: sam-version
     attributes:
       label: SAM Version
-      description: Shown in the title bar, or the version of the release you downloaded.
-      placeholder: "8.1.0"
+      description: The version in the name of the archive you downloaded, or the Product version on the Details tab of SAM.Picker.exe's properties.
+      placeholder: "8.3.0"
     validations:
       required: true
 

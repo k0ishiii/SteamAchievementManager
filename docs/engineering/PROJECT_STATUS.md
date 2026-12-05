@@ -45,8 +45,8 @@ Single source of truth for where the project stands. Update it after every miles
 | Release | v8.3.0 tagged, published and re-verified from a fresh download; `release.ps1` now tags only a commit CI passed on |
 
 ## Outstanding
-1. Move to .NET 10 LTS (KI-8): .NET 8 went out of support on 2026-11-10. Draft pull request 9 retargets every
-   project and passes the full suite and the package checks locally. Before it ships: CI on it, the running app
+1. Move to .NET 10 LTS (KI-8): .NET 8 went out of support on 2026-11-10. Pull request 9 retargets every project;
+   the full suite passes on it locally and in CI, and the package checks locally. Before it ships: the running app
    with Steam signed in, the SteamReal tests, and the owner's go-ahead for 9.0.0, a new major version because
    users must install the .NET 10 Desktop Runtime (x86) instead.
 

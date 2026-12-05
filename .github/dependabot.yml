@@ -1,22 +1,13 @@
 version: 2
 updates:
-  # NuGet dependencies for every project in the solution (SAM.API, SAM.Core, SAM.UI,
-  # SAM.Picker, SAM.Game, SAM.Tests all resolve from the repository root).
+  # NuGet packages: only SAM.Tests references any.
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
-    labels:
-      - "dependencies"
-      - "nuget"
 
-  # The actions referenced by the workflows in .github/workflows.
+  # The actions in .github/workflows, pinned by commit.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "github-actions"

@@ -205,9 +205,9 @@ skipped, exactly as they are when edited by hand.
 ## Reporting problems
 
 Report bugs and suggestions on the repository's
-[issue tracker](https://github.com/k0ishiii/SteamAchievementManager/issues); the templates ask
-for the SAM and Windows versions and the steps that lead to the problem. Report a security
-problem privately instead, as [SECURITY.md](SECURITY.md) describes.
+[issue tracker](https://github.com/k0ishiii/SteamAchievementManager/issues), with the SAM and
+Windows versions and the steps that lead to the problem. Report a security problem privately
+instead, as [SECURITY.md](SECURITY.md) describes.
 
 ## Building & Testing
 

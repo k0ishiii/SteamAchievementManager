@@ -15,7 +15,8 @@ Short records of choices that are easy to second-guess later. Newest last.
 6. **Searching hidden achievements matches their real name and description** while the card stays obscured.
    Deliberate and tested (`AchievementViewModelTests`): users look hidden achievements up by name.
 7. **Repository stays private** (owner's choice). Consequence on the Free plan: no branch protection, rulesets or
-   code scanning, so CodeQL runs only if the repository is public.
+   code scanning. The CodeQL workflow, which could only run on a public repository, was removed in 9.0.0; made
+   public, the repository can turn on code scanning's default setup, which needs no workflow file.
 8. **Not a fork.** The repository was created standalone with gibbed's full history; the original authors'
    commits, the zlib licence and their copyright notices are kept.
 9. **Commit identity** is the owner's account (`k0ishiii`, GitHub noreply address), configured per repository;
@@ -56,9 +57,9 @@ Short records of choices that are easy to second-guess later. Newest last.
     job installs only the x86 .NET SDK, first on `PATH`, and fails when `dotnet --info` does not report
     `win-x86`, rather than relying on an x86 runtime the runner image happens to carry.
 20. **Actions limited to GitHub-owned actions; SHA pinning not enforced by policy** (2026-12-05). The workflows
-    use only `actions/*` and `github/codeql-action`, each pinned to a commit. Requiring SHA pinning in the
-    repository's Actions policy could stop Dependabot's own update job, which runs `github/dependabot-action@main`,
-    a branch rather than a commit; GitHub does not document whether that job is exempt. To undo the limit:
+    use only `actions/*`, each pinned to a commit. Requiring SHA pinning in the repository's Actions policy
+    could stop Dependabot's own update job, which runs `github/dependabot-action@main`, a branch rather than a
+    commit; GitHub does not document whether that job is exempt. To undo the limit:
     `gh api -X PUT repos/k0ishiii/SteamAchievementManager/actions/permissions -F enabled=true -f allowed_actions=all`.
 21. **.NET 10 LTS after 8.3.0.** .NET 8 went out of support on 2026-11-10, and 8.3.0 still needed it. The shells
     move to `net10.0-windows`, still x86 and framework-dependent, so users install the .NET 10 Desktop Runtime

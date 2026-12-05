@@ -24,13 +24,11 @@ Single source of truth for where the project stands. Update it after every miles
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
 - Commit identity: repo-local `k0ishiii <252563615+k0ishiii@users.noreply.github.com>`. No AI co-author trailers,
   no AI collaborators; the owner is the only collaborator.
-- On: Issues (bug and feature templates; `security` label for SECURITY.md reports), Dependabot alerts, security
-  updates and version updates, Actions limited to GitHub-owned actions with read-only workflow tokens
-  (DECISIONS 20).
+- On: Issues (`security` label for SECURITY.md reports), Dependabot alerts, security updates and version
+  updates, Actions limited to GitHub-owned actions with read-only workflow tokens (DECISIONS 20).
 - Not available to a private repository on the Free plan: branch protection and rulesets, secret scanning and
-  push protection, private vulnerability reporting and security advisories, code scanning uploads (CodeQL runs
-  only if the repository is made public). Substitutes: CI on every pull request, local `gitleaks` before a
-  release, the reporting route in `SECURITY.md`.
+  push protection, private vulnerability reporting and security advisories, code scanning. Substitutes: CI on
+  every pull request, local `gitleaks` before a release, the reporting route in `SECURITY.md`.
 
 ## Completed (2026-12 campaign)
 | Area | Result |
@@ -42,7 +40,7 @@ Single source of truth for where the project stands. Update it after every miles
 | CI | x86 SDK checked by `dotnet --info`; Debug and Release builds; vulnerable-package check; SteamReal excluded; actions pinned by commit |
 | Real validation | Spacewar (480) ledger in `STEAM_INTEGRATION.md`, every write undone and read back; both windows checked on screen at minimum and default sizes |
 | Reviews | independent code and security reviews; confirmed findings fixed with tests, the rest recorded in `DECISIONS.md` |
-| Documentation | README (attribution, download, network use, limitations, reporting), SECURITY.md (private-repository reporting), CHANGELOG corrections, issue templates |
+| Documentation | README (attribution, download, network use, limitations, reporting), SECURITY.md (private-repository reporting), CHANGELOG corrections |
 | Release | v8.3.0 tagged, published and re-verified from a fresh download; `release.ps1` now tags only a commit CI passed on |
 
 ## Outstanding
@@ -60,8 +58,9 @@ Single source of truth for where the project stands. Update it after every miles
 - Archives published before 8.3.0 name the folder they were built in (DECISIONS 17).
 
 ## Deferred: owner decisions
-- Visibility stays private. Making the repository public would enable CodeQL, secret scanning, push protection,
-  private vulnerability reporting and branch protection; `SECURITY.md` says what to change first.
+- Visibility stays private. Making the repository public would make code scanning, secret scanning, push
+  protection, private vulnerability reporting and branch protection available; `SECURITY.md` says what to change
+  first.
 - Assembly metadata keeps the upstream values (`Company` and `Authors` Gibbed, `RepositoryUrl` the upstream
   repository). Changing them is a question of attribution, not of correctness.
 - Automatic deletion of merged branches is off: turning it on deletes branches, which needs the owner's approval.

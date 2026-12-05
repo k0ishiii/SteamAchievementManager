@@ -77,7 +77,7 @@ namespace SAM.API
                 throw new ClientInitializeException(ClientInitializeFailure.ConnectToGlobalUser, "failed to connect to global user");
             }
 
-            this.SteamUtils = RequireInterface(this.SteamClient.GetSteamUtils004(this._Pipe), "ISteamUtils005");
+            this.SteamUtils = RequireInterface(this.SteamClient.GetSteamUtils005(this._Pipe), "ISteamUtils005");
             if (appId > 0 && this.SteamUtils.GetAppId() != (uint)appId)
             {
                 throw new ClientInitializeException(ClientInitializeFailure.AppIdMismatch, "appID mismatch");

@@ -3,12 +3,19 @@
 Single source of truth for where the project stands. Update it after every milestone; keep it short.
 
 ## Release status
-- **Version:** 8.3.0, prepared on `release/8.3.0` (pull request 7), not yet tagged. Last release: v8.2.0
-  (2026-09-26).
-- **Package:** `release-assets/SteamAchievementManager-8.3.0-win-x86.zip` and its `.sha256`, rebuilt for the final
-  8.3.0 content.
+- **Latest release:** v8.3.0, published 2026-12-05,
+  https://github.com/k0ishiii/SteamAchievementManager/releases/tag/v8.3.0 (marked Latest).
+- **Tag:** `v8.3.0`, annotated, on `bcc0c843641b77b6b0c1a05c1847af1927941013`, which `master` was fast-forwarded to.
+  CI passed on that commit both as pull request 7 and after the push to `master`.
+- **Assets:** `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
+  `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`, and its `.sha256` file. Downloaded again
+  into an empty folder after publishing: the hash, `sha256sum -c` and the 15 files matched, and both executables
+  started.
 - **Build and tests (2026-12-05):** Debug and Release build with 0 warnings and 0 errors; 609 passed, 8 skipped
   (SteamReal, opt-in), 0 failed. CI runs on the x86 .NET 8 SDK.
+- **Since the release, on `master`:** the test packages (Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3,
+  xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8). Nothing that ships changed in
+  behaviour.
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
@@ -33,14 +40,13 @@ Single source of truth for where the project stands. Update it after every miles
 | Real validation | Spacewar (480) ledger in `STEAM_INTEGRATION.md`, every write undone and read back; both windows checked on screen at minimum and default sizes |
 | Reviews | independent code and security reviews; confirmed findings fixed with tests, the rest recorded in `DECISIONS.md` |
 | Documentation | README (attribution, download, network use, limitations, reporting), SECURITY.md (private-repository reporting), CHANGELOG corrections, issue templates |
+| Release | v8.3.0 tagged, published and re-verified from a fresh download; `release.ps1` now tags only a commit CI passed on |
 
 ## Outstanding
-1. Release v8.3.0: fast-forward `master`, tag, GitHub release, download and re-verify the assets.
-2. Move to .NET 10 LTS (KI-8): .NET 8 went out of support on 2026-11-10. A new major version, because users must
-   install the .NET 10 Desktop Runtime (x86) instead.
-3. After the release, on their own branch: the test packages held back from 8.3.0 (Dependabot pull requests 4 to 6;
-   the Test SDK 18 update failed only because CI ran the test host on the wrong .NET). Pull requests 1 to 3 (the
-   actions) are superseded by the pins in 8.3.0.
+1. Move to .NET 10 LTS (KI-8): .NET 8 went out of support on 2026-11-10. Draft pull request 9 retargets every
+   project and passes the full suite and the package checks locally. Before it ships: CI on it, the running app
+   with Steam signed in, the SteamReal tests, and the owner's go-ahead for 9.0.0, a new major version because
+   users must install the .NET 10 Desktop Runtime (x86) instead.
 
 ## Known limitations
 - `KNOWN_ISSUES.md`: KI-8 (.NET 8 out of support), KI-3 (callback payload size unchecked), KI-6 (150 % scaling

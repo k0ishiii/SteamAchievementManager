@@ -6,7 +6,7 @@
                  xmlns:conv="clr-namespace:SAM.UI.Converters;assembly=SAM.UI"
                  xmlns:vm="clr-namespace:SAM.Core.ViewModels;assembly=SAM.Core"
                  Title="Steam Achievement Manager"
-                 Icon="pack://application:,,,/SAM.Game;component/SAM.ico"
+                 Icon="pack://application:,,,/SAM.UI;component/SAM.ico"
                  Width="1120" Height="760"
                  MinWidth="720" MinHeight="480"
                  WindowStartupLocation="CenterScreen"

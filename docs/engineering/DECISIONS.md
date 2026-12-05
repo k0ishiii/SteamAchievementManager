@@ -5,7 +5,7 @@ Short records of choices that are easy to second-guess later. Newest last.
 1. **x86 only.** `steamclient.dll` exposes 32-bit `thiscall` vtables; every project and the published binaries
    target x86.
 2. **Framework-dependent, one flat folder.** The archive ships both shells and their shared assemblies side by
-   side with the docs; users install the x86 .NET 8 Desktop Runtime. Smaller download, one copy of each assembly.
+   side with the docs; users install the x86 .NET 10 Desktop Runtime (.NET 8 up to 8.3.0, DECISIONS 21). Smaller download, one copy of each assembly.
 3. **Companion executables are resolved to a full path** beside the running shell (or a sibling folder from the
    8.0/8.1 layout), never through the working directory or `PATH`.
 4. **Stored means confirmed.** A change is shown as stored only after Steam's `UserStatsStored` verdict for the
@@ -53,10 +53,14 @@ Short records of choices that are easy to second-guess later. Newest last.
     never below its minimum size, and centres it again, before it is first shown. Windows placed by hand or
     sized to content are left alone: the tests park windows off screen on purpose.
 19. **CI builds and tests on the x86 SDK** (8.3.0). The test host loads both shells, so it must be 32-bit. The
-    job installs only the x86 .NET 8 SDK, first on `PATH`, and fails when `dotnet --info` does not report
+    job installs only the x86 .NET SDK, first on `PATH`, and fails when `dotnet --info` does not report
     `win-x86`, rather than relying on an x86 runtime the runner image happens to carry.
 20. **Actions limited to GitHub-owned actions; SHA pinning not enforced by policy** (2026-12-05). The workflows
     use only `actions/*` and `github/codeql-action`, each pinned to a commit. Requiring SHA pinning in the
     repository's Actions policy could stop Dependabot's own update job, which runs `github/dependabot-action@main`,
     a branch rather than a commit; GitHub does not document whether that job is exempt. To undo the limit:
     `gh api -X PUT repos/k0ishiii/SteamAchievementManager/actions/permissions -F enabled=true -f allowed_actions=all`.
+21. **.NET 10 LTS after 8.3.0.** .NET 8 went out of support on 2026-11-10, and 8.3.0 still needed it. The shells
+    move to `net10.0-windows`, still x86 and framework-dependent, so users install the .NET 10 Desktop Runtime
+    (x86), supported to 2028-11-14. C# stays at 12, so the move changes the runtime and nothing else. The
+    release that ships it is a new major version: it needs a different runtime.

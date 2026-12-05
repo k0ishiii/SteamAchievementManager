@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **SAM runs on .NET 10**, the current long-term-support release, supported by Microsoft until
+  November 2028. .NET 8, which 8.3.0 and earlier need, went out of support on 10 November 2026.
+  Install the .NET 10 Desktop Runtime (x86); SAM no longer uses the .NET 8 one.
+
 ## [8.3.0] - 2026-12-05
 
 A correctness release from a third audit, looking hardest at the moment between asking Steam to

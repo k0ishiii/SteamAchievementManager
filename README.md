@@ -1,7 +1,7 @@
 # Steam Achievement Manager
 
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
-[![.NET 8.0](https://img.shields.io/badge/.NET-8.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![.NET 10.0](https://img.shields.io/badge/.NET-10.0--windows-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Version](https://img.shields.io/badge/version-8.3.0-blue.svg)](CHANGELOG.md)
 [![License: zlib](https://img.shields.io/badge/License-zlib-lightgrey.svg)](LICENSE.txt)
 
@@ -10,7 +10,7 @@ Steam, entirely through Steam's own local API — no save-file editing, no memor
 
 This is a modified version of [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager)
 by Rick Gibbed. The upstream code (version 7.0) is a WinForms application on .NET Framework
-4.8; this version rebuilds it on .NET 8 and WPF, with a redesigned, testable architecture
+4.8; this version rebuilds it on .NET 10 and WPF, with a redesigned, testable architecture
 underneath. It is not made or endorsed by the original author, nor by Valve. See
 [License and attribution](#license-and-attribution).
 
@@ -39,9 +39,9 @@ decoding) live in `SAM.UI`, shared by both shells. See
 
 ## Compared with upstream
 
-| | Upstream SAM 7.0 (gibbed, WinForms) | SAM 8.3.0 (this project) |
+| | Upstream SAM 7.0 (gibbed, WinForms) | This project |
 | --- | --- | --- |
-| **Framework** | .NET Framework 4.8, WinForms | .NET 8, WPF, C# 12 |
+| **Framework** | .NET Framework 4.8, WinForms | .NET 10, WPF, C# 12 |
 | **UI** | Standard light-themed WinForms controls | Dark-themed WPF UI, virtualized card/row lists, keyboard shortcuts and access keys, screen-reader labels |
 | **Performance** | Every list item's full-size art loaded and held; UI controls rebuilt on every keystroke while searching | Virtualized wrap panel with an overscan buffer, an LRU byte-budgeted image cache, off-UI-thread image decoding, a single `Reset` per search/filter pass |
 | **Thread Safety** | Native calls could end up running on the GC finalizer thread | Strict UI-thread affinity for native calls, with an off-thread decode path that hands back to the UI thread deliberately |
@@ -95,12 +95,11 @@ decoding) live in `SAM.UI`, shared by both shells. See
 ## System Requirements
 
 - **Operating system:** Windows 10 (1809+) or Windows 11.
-- **Runtime:** [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0).
+- **Runtime:** [.NET Desktop Runtime 10.0 (x86)](https://dotnet.microsoft.com/download/dotnet/10.0).
   The **x86** build specifically — SAM talks to Steam's 32-bit `steamclient.dll` directly,
-  so the x64 runtime cannot run it. Microsoft ended support for .NET 8 on 10 November 2026:
-  install its last update (8.0.34 or later), and note that it receives no further security
-  fixes. Moving SAM to .NET 10 is tracked as KI-8 in
-  [docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
+  so the x64 runtime cannot run it. .NET 10 is a long-term-support release, supported by
+  Microsoft until November 2028. SAM 8.3.0 and earlier need the .NET 8 runtime instead, which
+  Microsoft stopped supporting on 10 November 2026.
 - **Steam:** installed, running, and logged into the account that owns the games you want
   to manage.
 
@@ -112,7 +111,7 @@ decoding) live in `SAM.UI`, shared by both shells. See
 2. Extract **the whole archive**, keeping its files together in one folder, anywhere
    **outside** your Steam installation folder. SAM refuses to run from the Steam folder itself,
    so that it can never be mistaken for part of Steam.
-3. Install the [.NET Desktop Runtime 8.0 (x86)](https://dotnet.microsoft.com/download/dotnet/8.0)
+3. Install the [.NET Desktop Runtime 10.0 (x86)](https://dotnet.microsoft.com/download/dotnet/10.0)
    if you do not already have it — the **x86** build, for the reason above. The archive is
    **not** self-contained: it carries the application, not a copy of .NET.
 4. Start Steam and sign in.
@@ -189,8 +188,7 @@ skipped, exactly as they are when edited by hand.
 
 ## Limitations
 
-- Windows only, and only with the **x86** .NET 8 Desktop Runtime (see above), which Microsoft no
-  longer supports.
+- Windows only, and only with the **x86** .NET 10 Desktop Runtime (see above).
 - SAM works only through a running Steam client, on the games the signed-in account owns.
   When Steam goes away, every command that writes is disabled until SAM is reopened.
 - Steam decides what may change. Protected achievements and statistics that only a game
@@ -213,8 +211,8 @@ problem privately instead, as [SECURITY.md](SECURITY.md) describes.
 
 ## Building & Testing
 
-Building needs Windows and the .NET 8 SDK; the solution cannot be built on Linux or macOS,
-because every project targets x86 (see above). Running the tests also needs the **x86** .NET 8
+Building needs Windows and the .NET 10 SDK; the solution cannot be built on Linux or macOS,
+because every project targets x86 (see above). Running the tests also needs the **x86** .NET 10
 runtime: the test host loads both shells, so it is a 32-bit process too.
 
 ```powershell

@@ -10,7 +10,7 @@ dotnet test SAM.sln -c Debug --no-build
 dotnet test SAM.sln -c Debug --no-build --filter "Category=Unit"
 dotnet test SAM.sln -c Debug --no-build --filter "FullyQualifiedName~ToolbarLayoutTests"
 ```
-- The test host is 32-bit: it needs the **x86** .NET 8 runtime as well as the SDK. CI installs the x86 SDK
+- The test host is 32-bit: it needs the **x86** .NET 10 runtime as well as the SDK. CI installs the x86 SDK
   itself and fails early unless `dotnet --info` reports `win-x86` (DECISIONS 19).
 - Run tests on `SAM.sln`, not on `SAM.Tests.csproj`: only the solution maps every project to its x86 platform.
 - A running SAM window locks the assemblies in `bin\`; close it before building.

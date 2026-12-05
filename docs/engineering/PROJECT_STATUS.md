@@ -11,11 +11,12 @@ Single source of truth for where the project stands. Update it after every miles
   `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`, and its `.sha256` file. Downloaded again
   into an empty folder after publishing: the hash, `sha256sum -c` and the 15 files matched, and both executables
   started.
-- **Build and tests (2026-12-05):** Debug and Release build with 0 warnings and 0 errors; 609 passed, 8 skipped
-  (SteamReal, opt-in), 0 failed. CI runs on the x86 .NET 8 SDK.
+- **Build and tests of 8.3.0 (2026-12-05):** Debug and Release build with 0 warnings and 0 errors; 609 passed,
+  8 skipped (SteamReal, opt-in), 0 failed, locally and in CI on the x86 .NET 8 SDK.
 - **Since the release, on `master`:** the test packages (Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3,
-  xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8). Nothing that ships changed in
-  behaviour.
+  xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8); the move to .NET 10 LTS
+  (pull request 9, KI-8), which changes the runtime users install, so the next release is 9.0.0. Nothing else
+  that ships changed in behaviour. Unreleased.
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
@@ -43,16 +44,17 @@ Single source of truth for where the project stands. Update it after every miles
 | Release | v8.3.0 tagged, published and re-verified from a fresh download; `release.ps1` now tags only a commit CI passed on |
 
 ## Outstanding
-1. Move to .NET 10 LTS (KI-8): .NET 8 went out of support on 2026-11-10. Draft pull request 9 retargets every
-   project and passes the full suite and the package checks locally. Before it ships: CI on it, the running app
-   with Steam signed in, the SteamReal tests, and the owner's go-ahead for 9.0.0, a new major version because
-   users must install the .NET 10 Desktop Runtime (x86) instead.
+1. Release 9.0.0, the first on .NET 10 (DECISIONS 21). The full suite and the package checks pass on .NET 10,
+   locally and in CI. Before it ships: the running app with Steam signed in, the SteamReal tests on .NET 10, and
+   the owner's go-ahead for a new major version, since users must install the .NET 10 Desktop Runtime (x86)
+   instead of the .NET 8 one.
 
 ## Known limitations
-- `KNOWN_ISSUES.md`: KI-8 (.NET 8 out of support), KI-3 (callback payload size unchecked), KI-6 (150 % scaling
-  not yet seen on screen), KI-7 (a game storing at the same moment as SAM shares Steam's verdict).
+- `KNOWN_ISSUES.md`: KI-3 (callback payload size unchecked), KI-6 (150 % scaling not yet seen on screen), KI-7 (a
+  game storing at the same moment as SAM shares Steam's verdict). Releases up to 8.3.0 still need .NET 8, out of
+  support since 2026-11-10 (KI-8, fixed for the next release).
 - No `global.json`: a local build uses the newest SDK installed (11.0.100 on the release machine) to target
-  .NET 8; CI uses the x86 SDK 8.0.428. Both pass the full suite.
+  .NET 10; CI uses the newest x86 .NET 10 SDK (10.0.404 at the last run). Both pass the full suite.
 - Archives published before 8.3.0 name the folder they were built in (DECISIONS 17).
 
 ## Deferred: owner decisions

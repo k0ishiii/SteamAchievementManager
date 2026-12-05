@@ -17,6 +17,7 @@ namespace SAM.Tests
     /// and, with it, the disconnect check that runs at the end of every pumped tick.
     /// </summary>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class CallbackTimerPriorityTests
     {
         private readonly WpfTestFixture _Fixture;

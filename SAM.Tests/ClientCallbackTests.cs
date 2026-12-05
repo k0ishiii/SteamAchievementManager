@@ -14,6 +14,7 @@ namespace SAM.Tests
     /// these reach into private members with reflection -- the same approach used to find and
     /// fix the original bugs.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class ClientCallbackTests
     {
         [Fact]
@@ -29,7 +30,7 @@ namespace SAM.Tests
         [Fact]
         public void CallbackRunStillDeliversToALiveSubscriber()
         {
-            var payload = new SAM.API.Types.AppDataChanged { Id = 4242, Result = true };
+            var payload = new SAM.API.Types.AppDataChanged { Id = 4242 };
             var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<SAM.API.Types.AppDataChanged>());
             try
             {
@@ -89,7 +90,7 @@ namespace SAM.Tests
             var faults = new List<Exception>();
             client.CallbackFaulted += faults.Add;
 
-            var payload = new SAM.API.Types.AppDataChanged { Id = 7, Result = true };
+            var payload = new SAM.API.Types.AppDataChanged { Id = 7 };
             var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<SAM.API.Types.AppDataChanged>());
             try
             {

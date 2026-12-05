@@ -24,6 +24,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using SAM.Core.Net;
 using SAM.Core.Steam;
 
@@ -33,6 +34,7 @@ namespace SAM.Game
     {
         private API.Client _SteamClient;
         private SteamStatsService _SteamStats;
+        private GameInstanceGuard _InstanceGuard;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -55,6 +57,41 @@ namespace SAM.Game
                 appId == 0)
             {
                 this.Fail("Could not parse application ID from command line argument.");
+                return;
+            }
+
+            // One window per game, decided before anything connects to Steam: a second window
+            // would take the first one's store verdicts for its own (see GameInstanceGuard).
+            IntPtr existing;
+            try
+            {
+                this._InstanceGuard = GameInstanceGuard.ClaimOrFind(appId, TimeSpan.FromSeconds(5), out existing);
+            }
+            catch (Exception ex)
+            {
+                // Whether the game is free could not even be told. Opening it anyway is the one
+                // case the claim exists to prevent, so this launch stops -- here, with a message,
+                // because an exception left to the crash guard keeps a process with no window.
+                this.Fail(DescribeClaimFailure(ex));
+                return;
+            }
+
+            if (this._InstanceGuard == null)
+            {
+                if (existing != IntPtr.Zero)
+                {
+                    GameInstanceGuard.BringForward(existing);
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "This game is already open, or still opening, in another Steam Achievement Manager window.",
+                        "Steam Achievement Manager",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+
+                this.Shutdown();
                 return;
             }
 
@@ -92,6 +129,12 @@ namespace SAM.Game
                 MainWindow window = new(this._SteamStats);
                 this.MainWindow = window;
                 window.Show();
+
+                // Marked once it is up, for a second launch of this game to find and bring
+                // forward; the mark comes off as the window goes.
+                var handle = new WindowInteropHelper(window).Handle;
+                GameInstanceGuard.Tag(handle, appId);
+                window.Closed += (_, _) => GameInstanceGuard.Untag(handle);
             }
             catch (Exception ex)
             {
@@ -116,6 +159,11 @@ namespace SAM.Game
             }
             this._SteamClient?.Dispose();
             this._SteamClient = null;
+
+            // Last, so the game is not free for another window until this one has let go of
+            // Steam entirely.
+            this._InstanceGuard?.Dispose();
+            this._InstanceGuard = null;
 
             base.OnExit(e);
         }
@@ -149,6 +197,14 @@ namespace SAM.Game
             return string.IsNullOrEmpty(exception.Message) == true
                 ? "Steam is not running. Please start Steam then run this tool again."
                 : "Steam is not running. Please start Steam then run this tool again.\n\n(" + exception.Message + ")";
+        }
+
+        private static string DescribeClaimFailure(Exception exception)
+        {
+            return "Steam Achievement Manager could not make sure this game is not already open in another " +
+                   "window, so it did not open it. Close any other Steam Achievement Manager windows, then " +
+                   "try again.\n\n" +
+                   "(" + exception.GetType().Name + ": " + exception.Message + ")";
         }
 
         private static string DescribeUnexpectedFailure(Exception exception)

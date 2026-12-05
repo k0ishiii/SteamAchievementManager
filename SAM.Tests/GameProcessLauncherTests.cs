@@ -20,6 +20,7 @@ namespace SAM.Tests
     /// Nothing here starts a process. The launch is asserted on as data: which absolute path was
     /// resolved, and exactly what the game shell would receive.
     /// </remarks>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class GameProcessLauncherTests : IDisposable
     {
         private readonly string _Root;

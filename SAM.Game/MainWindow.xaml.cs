@@ -62,6 +62,7 @@ namespace SAM.Game
             this._Manager = manager;
             this._Manager.ErrorRaised += this.OnErrorRaised;
             this._Manager.InfoRaised += this.OnInfoRaised;
+            this._Manager.WarningRaised += this.OnWarningRaised;
             this._Manager.ProtectedChangeRejected += this.OnProtectedChangeRejected;
 
             this.InitializeComponent();
@@ -99,14 +100,15 @@ namespace SAM.Game
         {
             base.OnClosing(e);
 
-            if (e.Cancel == true || this._Manager.IsModified == false)
+            var unsavedWork = this._Manager.DescribeUnsavedWork();
+            if (e.Cancel == true || unsavedWork == null)
             {
                 return;
             }
 
             var answer = MessageBox.Show(
                 this,
-                "You have changes that have not been stored to Steam.\n\nClose anyway?",
+                unsavedWork + "\n\nClose anyway?",
                 "Unstored changes",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
@@ -121,6 +123,7 @@ namespace SAM.Game
 
             this._Manager.ErrorRaised -= this.OnErrorRaised;
             this._Manager.InfoRaised -= this.OnInfoRaised;
+            this._Manager.WarningRaised -= this.OnWarningRaised;
             this._Manager.ProtectedChangeRejected -= this.OnProtectedChangeRejected;
             this._Manager.Shutdown();
 
@@ -149,6 +152,11 @@ namespace SAM.Game
             this.ShowNotification(message, NotificationSeverity.Success, null);
         }
 
+        private void OnWarningRaised(string message)
+        {
+            this.ShowNotification(message, NotificationSeverity.Warning, null);
+        }
+
         private void OnProtectedChangeRejected(AchievementViewModel achievement)
         {
             this.ShowNotification(
@@ -159,10 +167,7 @@ namespace SAM.Game
 
         private void ShowNotification(string message, NotificationSeverity severity, ICommand retry)
         {
-            this._Notification.Message = message;
-            this._Notification.Severity = severity;
-            this._Notification.RetryCommand = retry;
-            this._Notification.IsOpen = true;
+            this._Notification.Show(message, severity, retry);
         }
 
         /// <summary>
@@ -231,9 +236,16 @@ namespace SAM.Game
             switch (key)
             {
                 case Key.F when modifiers == ModifierKeys.Control:
-                    this._SearchBox.Focus();
-                    this._SearchBox.SelectAll();
+                {
+                    // Each tab has its own box on the one shared search. Only the open tab is in
+                    // the visual tree, so its box is the only one that can take focus.
+                    var searchBox = this._StatisticsSearchBox.IsVisible == true
+                        ? this._StatisticsSearchBox
+                        : this._SearchBox;
+                    searchBox.Focus();
+                    searchBox.SelectAll();
                     return true;
+                }
 
                 case Key.Escape when string.IsNullOrEmpty(this._Manager.SearchText) == false:
                     this._Manager.SearchText = "";

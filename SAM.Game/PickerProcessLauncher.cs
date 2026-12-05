@@ -82,7 +82,9 @@ namespace SAM.Game
 
             try
             {
-                Process.Start(CreateStartInfo(executablePath));
+                // Nothing here waits on the picker or reads its exit code, so the handle Start
+                // returns is released straight away rather than left for the finalizer.
+                Process.Start(CreateStartInfo(executablePath))?.Dispose();
                 failure = PickerLaunchFailure.None;
                 return true;
             }

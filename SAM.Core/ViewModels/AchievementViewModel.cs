@@ -45,6 +45,7 @@ namespace SAM.Core.ViewModels
 
         private bool _IsAchieved;
         private bool _IsUnlocked;
+        private bool _SentState;
         private DateTime? _UnlockTime;
         private bool _ShowSecretDetails;
         private double? _RarityPercentage;
@@ -240,11 +241,40 @@ namespace SAM.Core.ViewModels
             return true;
         }
 
-        /// <summary>Accepts the pending state as the stored truth after a successful store.</summary>
-        internal void AcceptPending(DateTime? unlockTime)
+        /// <summary>
+        /// Writes the pending state through a service, and remembers it as the state a later
+        /// confirmation of this store confirms. Returns false on refusal.
+        /// </summary>
+        internal bool Store(Steam.ISteamStatsService steam)
         {
-            this.IsAchieved = this._IsUnlocked;
-            this.UnlockTime = unlockTime;
+            this._SentState = this._IsUnlocked;
+            return steam.SetAchievement(this.Id, this._SentState);
+        }
+
+        /// <summary>
+        /// Writes the last stored state back through a service, undoing a <see cref="Store"/>
+        /// whose batch then failed before it could be committed. Returns false on refusal.
+        /// </summary>
+        internal bool RestoreStored(Steam.ISteamStatsService steam)
+        {
+            return steam.SetAchievement(this.Id, this._IsAchieved);
+        }
+
+        /// <summary>
+        /// Accepts the state the last <see cref="Store"/> sent as the stored truth, once Steam
+        /// has confirmed it.
+        /// </summary>
+        /// <remarks>
+        /// The state that was sent, not whatever is pending by the time the confirmation lands.
+        /// The screen stays usable while a store waits for Steam's verdict, and a box ticked or
+        /// unticked in that window was never part of what Steam is confirming. Accepting the
+        /// pending state reported that newer choice as stored -- and, with nothing then left
+        /// pending, no later store ever sent it.
+        /// </remarks>
+        internal void AcceptStored(DateTime? storedAt)
+        {
+            this.IsAchieved = this._SentState;
+            this.UnlockTime = this._SentState == true ? storedAt : null;
             this.Raise(
                 nameof(this.IsModified),
                 nameof(this.DisplayName),
@@ -384,6 +414,10 @@ namespace SAM.Core.ViewModels
             }
         }
 
-        public override string ToString() => $"{this.Name} ({(this._IsUnlocked ? "unlocked" : "locked")})";
+        /// <summary>
+        /// Also what UI Automation reads out for the achievement's row, so it names it the way
+        /// the screen does: a hidden achievement stays hidden until it is revealed or earned.
+        /// </summary>
+        public override string ToString() => $"{this.DisplayName} ({(this._IsUnlocked ? "unlocked" : "locked")})";
     }
 }

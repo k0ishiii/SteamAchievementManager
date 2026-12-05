@@ -70,6 +70,31 @@ namespace SAM.Core.ViewModels
         private bool _IsLoading;
         private bool _IsSteamConnected = true;
 
+        /// <summary>
+        /// How soon after a game was opened a second request to open the same game is taken as
+        /// the first one repeated. Settable internally only, per instance, for tests.
+        /// </summary>
+        private TimeSpan _RelaunchCooldown = TimeSpan.FromSeconds(3);
+        private uint _LastLaunchedAppId;
+        private long _LastLaunchTick;
+
+        internal TimeSpan RelaunchCooldownForTesting
+        {
+            set => this._RelaunchCooldown = value;
+        }
+
+        /// <summary>
+        /// How the ownership scan hands the thread back between slices. The default,
+        /// <see cref="Task.Yield"/>, posts the rest of the scan through the current
+        /// synchronization context -- which a WPF dispatcher runs at Normal priority, above
+        /// rendering and input, so the window did not repaint or answer until the scan was done.
+        /// A shell sets this to a yield that ranks below both. Kept as a delegate so this assembly
+        /// stays free of any presentation framework.
+        /// </summary>
+        public Func<Task> YieldBetweenSlices { get; set; } = YieldToContext;
+
+        private static async Task YieldToContext() => await Task.Yield();
+
         internal const string _DisconnectedMessage =
             "Steam is no longer running. Please launch Steam and restart the application.";
 
@@ -155,11 +180,18 @@ namespace SAM.Core.ViewModels
                 var hiddenByCategory = this._AllGames.Values.Count(g => g.Matches(search) == true && this.IsWanted(g) == false);
                 var hasSearch = string.IsNullOrWhiteSpace(search) == false;
 
-                if (hiddenByCategory > 0)
+                if (hiddenByCategory == 1)
                 {
                     return hasSearch == true
-                        ? _($"{hiddenByCategory:N0} match \u201c{search}\u201d but sit in a category that is turned off. Turn it on along the top.")
-                        : _($"All {hiddenByCategory:N0} of them sit in a category that is turned off. Turn one on along the top.");
+                        ? _($"1 game matches \u201c{search}\u201d, but it is in a category that is turned off. Turn that category on along the top.")
+                        : "Your only game is in a category that is turned off. Turn that category on along the top.";
+                }
+
+                if (hiddenByCategory > 1)
+                {
+                    return hasSearch == true
+                        ? _($"{hiddenByCategory:N0} games match \u201c{search}\u201d, but each is in a category that is turned off. Turn their categories on along the top.")
+                        : _($"Each of your {hiddenByCategory:N0} games is in a category that is turned off. Turn their categories on along the top.");
                 }
 
                 if (hasSearch == true)
@@ -424,6 +456,19 @@ namespace SAM.Core.ViewModels
             this._Steam.RunCallbacks();
         }
 
+        /// <summary>
+        /// Called by the shell when opening a game it was asked to open did not work, so that
+        /// trying again straight away is not mistaken for the double-click the relaunch
+        /// cooldown exists to absorb.
+        /// </summary>
+        public void ReportLaunchFailed(GameViewModel game)
+        {
+            if (game != null && game.Id == this._LastLaunchedAppId)
+            {
+                this._LastLaunchedAppId = 0;
+            }
+        }
+
         private void OnSteamDisconnected()
         {
             this.IsSteamConnected = false;
@@ -455,8 +500,9 @@ namespace SAM.Core.ViewModels
 
                 this.Status = _($"Checking game ownership\u2026 ({i + 1:N0} of {entries.Count:N0})");
 
-                // Hand the message loop back so the window keeps painting and responding.
-                await Task.Yield();
+                // Hand the message loop back so the window keeps painting and responding -- see
+                // YieldBetweenSlices for why the default alone does not achieve that.
+                await this.YieldBetweenSlices();
 
                 // The yield is also where the callback pump gets to run and notice that Steam
                 // has gone. Carrying on past that point would put the rest of a catalogue that
@@ -562,9 +608,10 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
-            this.Status = this._AllGames.Count == 0
+            var total = this._AllGames.Count;
+            this.Status = total == 0
                 ? "No games found."
-                : _($"Showing {this.Games.Count:N0} of {this._AllGames.Count:N0} games.");
+                : _($"Showing {this.Games.Count:N0} of {total:N0} {(total == 1 ? "game" : "games")}.");
         }
 
         private void OnLaunchRequested(object parameter)
@@ -575,6 +622,18 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
+            // The game window takes a moment to appear, and a double-click that seems not to
+            // have worked gets a second one -- which opened the same game twice, in two windows
+            // that each store on their own and disagree the moment either one does.
+            var now = Environment.TickCount64;
+            if (game.Id == this._LastLaunchedAppId &&
+                now - this._LastLaunchTick < (long)this._RelaunchCooldown.TotalMilliseconds)
+            {
+                return;
+            }
+
+            this._LastLaunchedAppId = game.Id;
+            this._LastLaunchTick = now;
             this.LaunchRequested?.Invoke(game);
         }
     }

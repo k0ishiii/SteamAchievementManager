@@ -76,6 +76,7 @@ namespace SAM.Core.ViewModels
         private bool _AllowStatEditing;
         private bool _IsSteamConnected = true;
         private bool _RevealHiddenAchievements;
+        private bool _IsStatisticsTabSelected;
 
         private CancellationTokenSource _QueuedStoreCancellation;
         private bool _IsQueuedStoreRunning;
@@ -92,7 +93,8 @@ namespace SAM.Core.ViewModels
 
         /// <summary>
         /// The store that has been dispatched and is waiting on Steam's verdict, or null when
-        /// nothing is outstanding. Acceptance hangs off this rather than off the dispatch.
+        /// nothing is outstanding. Acceptance hangs off this rather than off the dispatch -- for
+        /// an ordinary store and for each item of a queued one alike.
         /// </summary>
         private PendingStore _PendingStore;
 
@@ -104,31 +106,62 @@ namespace SAM.Core.ViewModels
         /// every store from this app shares. Counting what is outstanding is therefore the only
         /// correlation available: a confirmation arriving with nothing owed is a redelivery or
         /// belongs to a store already accounted for, and is dropped rather than being applied to
-        /// whatever happens to be pending next. Serialising stores (the busy gate keeps a second
-        /// one from starting while the first is unconfirmed) is what makes that sufficient.
+        /// whatever happens to be pending next. Serialising stores is what makes that sufficient:
+        /// the busy gate keeps a second store from starting while one is unconfirmed, and a
+        /// queued run waits for each item's verdict before it sends the next, so at most one
+        /// store is ever waiting. The one exception, a store given up on unanswered, is tracked
+        /// on its own -- see <see cref="_AbandonedVerdicts"/>. (A queued run used to send without
+        /// waiting and count its own verdicts in a second bucket; an item Steam then refused had
+        /// already been shown as stored, and the reload that followed the refusal quietly dropped
+        /// the user's edit.)
         /// </remarks>
         private int _StoreConfirmationsExpected;
 
         /// <summary>
-        /// The same count, kept separately for verdicts a queued run is owed.
+        /// When each store given up on unanswered was given up on, oldest first.
         /// </summary>
         /// <remarks>
-        /// Two buckets rather than one, because a single count could not tell the two apart and
-        /// that turned out to be reachable: a queued run's verdict that Steam delivers after the
-        /// run has finished would be consumed by whatever ordinary store the user had started in
-        /// the meantime, reporting it as stored on the strength of an answer to a different
-        /// question. Steam attaches no operation identity, but it does deliver callbacks in
-        /// order, so the oldest outstanding bucket is the one a verdict belongs to -- which is
-        /// why <see cref="OnUserStatsStored"/> drains this one first.
+        /// Its verdict may still come. Steam answers in order, so it would arrive ahead of the
+        /// verdict of any store sent since, and taking it for that one would report that store on
+        /// the strength of an answer to a different one -- "Stored" for a store Steam then refuses.
+        /// So the next verdict is dropped for each entry here. An entry stops counting after
+        /// <see cref="_AbandonedVerdictLifetime"/>: an answer that late is not coming, and one that
+        /// was lost outright must not go on swallowing every later store's verdict.
         /// </remarks>
-        private int _QueuedStoreConfirmationsExpected;
+        private readonly Queue<long> _AbandonedVerdicts = new();
+
+        private TimeSpan _AbandonedVerdictLifetime = TimeSpan.FromMinutes(2);
+
+        internal TimeSpan AbandonedVerdictLifetimeForTesting
+        {
+            set => this._AbandonedVerdictLifetime = value;
+        }
 
         /// <summary>
-        /// Set when Steam refused a store this run dispatched, holding the result it refused
-        /// with, so a queued store can report it from its own completion path instead of being
-        /// interrupted part-way through.
+        /// How long a dispatched store may go unanswered before it is given up on as
+        /// unconfirmed. Steam normally answers within a second or two; this is for the answer
+        /// that never comes, which used to hold the screen busy -- every command disabled -- for
+        /// the rest of the session. Settable internally only, per instance, for tests.
         /// </summary>
-        private int? _UnconfirmedStoreResult;
+        private TimeSpan _StoreConfirmationTimeout = TimeSpan.FromSeconds(30);
+
+        internal TimeSpan StoreConfirmationTimeoutForTesting
+        {
+            set => this._StoreConfirmationTimeout = value;
+        }
+
+        /// <summary>
+        /// A stats delivery that arrived while a store was waiting for its verdict, held back
+        /// until the verdict is in.
+        /// </summary>
+        /// <remarks>
+        /// Read in that window, Steam's local copy already holds the values just sent -- set,
+        /// not yet kept -- and a reload took them for the stored values. Nothing then looked
+        /// pending; if Steam went on to refuse the store, the reload after the refusal found no
+        /// edit to keep and the user's changes were gone, under a message saying they were
+        /// still pending.
+        /// </remarks>
+        private int? _DeferredStatsResult;
 
         /// <summary>
         /// Pause between individual unlocks in a queued store, purely so progress is legible
@@ -156,6 +189,13 @@ namespace SAM.Core.ViewModels
 
         internal const string _DisconnectedMessage =
             "Steam is no longer running. Please launch Steam and restart the application.";
+
+        internal const string _AccountChangedMessage =
+            "Steam is now signed in to a different Steam account than the one this window opened with. " +
+            "Nothing more will be written; restart the application to manage the account now signed in.";
+
+        /// <summary>Why the window can no longer reach Steam, once it cannot.</summary>
+        private string _OfflineMessage = _DisconnectedMessage;
 
         public AchievementManagerViewModel(ISteamStatsService steam, IDialogService dialogService)
         {
@@ -235,6 +275,12 @@ namespace SAM.Core.ViewModels
         public event Action<string> InfoRaised;
 
         /// <summary>
+        /// Raised with a message the shell should show as a warning: something went through,
+        /// but not all of it, and the user has something to do about the rest.
+        /// </summary>
+        public event Action<string> WarningRaised;
+
+        /// <summary>
         /// Raised when the user tried to change a protected achievement. The shell explains
         /// why nothing happened.
         /// </summary>
@@ -276,6 +322,25 @@ namespace SAM.Core.ViewModels
                 if (this.Set(ref this._SortOrder, value) == true)
                 {
                     this.ApplyFilter();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether the statistics tab is the one on screen, so that the footer's count describes
+        /// the list the user is looking at. Both tabs share one search, and on the statistics
+        /// tab a count of matching achievements answered a question nobody had asked.
+        /// </summary>
+        public bool IsStatisticsTabSelected
+        {
+            get => this._IsStatisticsTabSelected;
+            set
+            {
+                // A load or a store in flight narrates its own progress there, and finishes by
+                // putting the count back itself.
+                if (this.Set(ref this._IsStatisticsTabSelected, value) == true && this.IsBusy == false)
+                {
+                    this.UpdateStatus();
                 }
             }
         }
@@ -561,7 +626,8 @@ namespace SAM.Core.ViewModels
         /// <summary>Convenience inverse, so the banner can bind without a converter.</summary>
         public bool IsSteamDisconnected => this._IsSteamConnected == false;
 
-        public string DisconnectedMessage => _DisconnectedMessage;
+        /// <summary>Why Steam can no longer be reached, for the banner shown once it cannot.</summary>
+        public string DisconnectedMessage => this._OfflineMessage;
 
         /// <summary>The SteamID64 of the currently signed-in Steam account.</summary>
         public ulong ActiveSteamId => this._Steam.ActiveSteamId;
@@ -604,15 +670,27 @@ namespace SAM.Core.ViewModels
 
         private void OnSteamDisconnected()
         {
+            this.GoOffline(_DisconnectedMessage);
+        }
+
+        /// <summary>
+        /// Stops all further writes: the pipe has gone, or it now answers for a different account.
+        /// </summary>
+        private void GoOffline(string message)
+        {
             // A store still waiting on a verdict will never get one now. Abandoning it is what
             // keeps the screen from sitting on "Saving..." for the rest of the session; saying
             // it was not confirmed is the only honest reading, since the values may or may not
             // have reached Steam before the pipe went away.
-            var wasAwaitingConfirmation = this._PendingStore != null;
-            this._PendingStore = null;
-            this._StoreConfirmationsExpected = 0;
-            this._QueuedStoreConfirmationsExpected = 0;
-            this._UnconfirmedStoreResult = null;
+            var wasAwaitingConfirmation = this.AbandonPendingStore();
+            this._AbandonedVerdicts.Clear();
+            this._DeferredStatsResult = null;
+
+            if (this._OfflineMessage != message)
+            {
+                this._OfflineMessage = message;
+                this.Raise(nameof(this.DisconnectedMessage));
+            }
 
             this.IsSteamConnected = false;
             this.SetBusy(false);
@@ -623,13 +701,69 @@ namespace SAM.Core.ViewModels
             // would stay on screen for the rest of the session.
             this.RaiseBusyState();
 
-            this.Status = _DisconnectedMessage;
+            this.Status = message;
 
             if (wasAwaitingConfirmation == true)
             {
                 this.ErrorRaised?.Invoke(
                     "Steam disconnected before confirming the last store, so it may not have been saved.");
             }
+
+            // And a queued run stops here, rather than going on to send its remaining items into
+            // a pipe that can no longer answer for any of them. Last, deliberately: cancelling can
+            // resume the run inline, right here, and it has to find the disconnect already
+            // recorded -- otherwise it signed off as if it had simply been stopped by the user.
+            this._QueuedStoreCancellation?.Cancel();
+        }
+
+        /// <summary>
+        /// Whether Steam is still signed in to the account this window opened with, asked afresh
+        /// before every write. If it is not, the window goes offline instead of writing.
+        /// </summary>
+        /// <remarks>
+        /// Everything on screen -- the account badge, the values, the pending edits -- belongs to
+        /// the account read at start-up, and a write sent after a switch would land on another
+        /// account. An id that cannot be read (0) is not taken as a switch.
+        /// </remarks>
+        private bool ConfirmSameAccount()
+        {
+            var current = this._Steam.CurrentSteamId;
+            var opened = this._Steam.ActiveSteamId;
+            if (current == 0 || opened == 0 || current == opened)
+            {
+                return true;
+            }
+
+            // Said once, by the offline banner and the status bar; an error notification with the
+            // same words under the banner only repeated it.
+            this.GoOffline(_AccountChangedMessage);
+            return false;
+        }
+
+        /// <summary>
+        /// What closing right now would leave undone, in words for the close prompt, or
+        /// <see langword="null"/> when closing loses nothing.
+        /// </summary>
+        /// <remarks>
+        /// Three different situations used to share one prompt -- "changes that have not been
+        /// stored" -- including the two where a store was already on its way, one of which may
+        /// well have been saved. Each gets the sentence that is true of it.
+        /// </remarks>
+        public string DescribeUnsavedWork()
+        {
+            if (this._IsQueuedStoreRunning == true)
+            {
+                return "A gradual store is still running. Closing stops it, and the achievements it has not reached yet stay unstored.";
+            }
+
+            if (this._PendingStore != null)
+            {
+                return "Steam has not confirmed your last store yet, so it may not have been saved.";
+            }
+
+            return this.IsModified == true
+                ? "You have changes that have not been stored to Steam."
+                : null;
         }
 
         public void Shutdown()
@@ -641,10 +775,9 @@ namespace SAM.Core.ViewModels
             // A store still waiting on Steam's verdict is abandoned rather than completed:
             // nothing on the way out may claim a persistence this view model never had
             // confirmed.
-            this._PendingStore = null;
-            this._StoreConfirmationsExpected = 0;
-            this._QueuedStoreConfirmationsExpected = 0;
-            this._UnconfirmedStoreResult = null;
+            this.AbandonPendingStore();
+            this._AbandonedVerdicts.Clear();
+            this._DeferredStatsResult = null;
 
             // Cancel, but do not dispose: loads that are still unwinding keep observing the
             // token, and tearing it down here would only trade cancellation for a fault.
@@ -676,6 +809,26 @@ namespace SAM.Core.ViewModels
         /// </remarks>
         private void OnUserStatsReceived(int result)
         {
+            // Held back while a store waits for its verdict -- see _DeferredStatsResult.
+            if (this._PendingStore != null)
+            {
+                this._DeferredStatsResult = result;
+                return;
+            }
+
+            this.HandleUserStatsAsync(result).Forget();
+        }
+
+        /// <summary>Runs a stats delivery that arrived while a store was waiting, if one did.</summary>
+        private void RunDeferredStatsDelivery()
+        {
+            if (this._DeferredStatsResult.HasValue == false || this._PendingStore != null)
+            {
+                return;
+            }
+
+            var result = this._DeferredStatsResult.Value;
+            this._DeferredStatsResult = null;
             this.HandleUserStatsAsync(result).Forget();
         }
 
@@ -685,6 +838,14 @@ namespace SAM.Core.ViewModels
             {
                 this.SetBusy(false);
                 this.Status = _($"Error while retrieving stats: {TranslateError(result)}");
+                return;
+            }
+
+            // The values delivered are those of whichever account Steam is signed in to now. After
+            // a switch they are another account's, and loading them would show that account's
+            // achievements under this window's account.
+            if (this.ConfirmSameAccount() == false)
+            {
                 return;
             }
 
@@ -718,6 +879,15 @@ namespace SAM.Core.ViewModels
             {
                 this.SetBusy(false);
                 this.Status = "Failed to load schema.";
+                return;
+            }
+
+            // A store may have been sent while the schema was being read. Its values are in
+            // Steam's local copy but not yet kept, so the lists are not rebuilt from that copy
+            // until the verdict is in -- see _DeferredStatsResult.
+            if (this._PendingStore != null)
+            {
+                this._DeferredStatsResult = result;
                 return;
             }
 
@@ -1024,7 +1194,7 @@ namespace SAM.Core.ViewModels
             if (this._IsSteamConnected == false)
             {
                 // A lost connection outranks any count; filtering must not overwrite it.
-                this.Status = _DisconnectedMessage;
+                this.Status = this._OfflineMessage;
                 return;
             }
 
@@ -1038,9 +1208,19 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
-            this.Status = this._AllAchievements.Count == 0
+            if (this._IsStatisticsTabSelected == true)
+            {
+                var statistics = this._AllStatistics.Count;
+                this.Status = statistics == 0
+                    ? "No statistics found."
+                    : _($"Showing {this.Statistics.Count:N0} of {statistics:N0} {Noun(statistics, "statistic", "statistics")}.");
+                return;
+            }
+
+            var achievements = this._AllAchievements.Count;
+            this.Status = achievements == 0
                 ? "No achievements found."
-                : _($"Showing {this.Achievements.Count:N0} of {this._AllAchievements.Count:N0} achievements.");
+                : _($"Showing {this.Achievements.Count:N0} of {achievements:N0} {Noun(achievements, "achievement", "achievements")}.");
         }
 
         private void SetAll(bool unlocked)
@@ -1088,6 +1268,11 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
+            if (this.ConfirmSameAccount() == false)
+            {
+                return;
+            }
+
             this.SetBusy(true);
             try
             {
@@ -1095,7 +1280,7 @@ namespace SAM.Core.ViewModels
                 for (var i = 0; i < achievements.Count; i++)
                 {
                     var achievement = achievements[i];
-                    if (this._Steam.SetAchievement(achievement.Id, achievement.IsUnlocked) == true)
+                    if (achievement.Store(this._Steam) == true)
                     {
                         continue;
                     }
@@ -1123,20 +1308,12 @@ namespace SAM.Core.ViewModels
                     return;
                 }
 
-                // Recorded before the request rather than after it. Steam's verdict can arrive
-                // on the very next callback pump, and a confirmation that landed before this
-                // view model knew what it was confirming would be dropped as unsolicited.
-                this._PendingStore = new(achievements, statistics);
-                this._StoreConfirmationsExpected++;
-                this.RaiseBusyState();
-
-                if (this._Steam.StoreStats() == false)
+                var pending = new PendingStore(achievements, statistics, isQueuedItem: false);
+                if (this.Dispatch(pending) == false)
                 {
                     // Nothing was dispatched, so no verdict is coming for it. This is the one
                     // path that is genuinely settled synchronously -- but everything set above is
                     // still sitting in Steam's local copy, waiting for the next store to commit.
-                    this._StoreConfirmationsExpected--;
-                    this._PendingStore = null;
                     this.ErrorRaised?.Invoke("An error occurred while storing, aborting.");
                     this.RollBackStaged(achievements, statistics);
                     this.RevertPending();
@@ -1145,15 +1322,99 @@ namespace SAM.Core.ViewModels
 
                 // Nothing is accepted here. The values are with Steam, not yet kept by it;
                 // OnUserStatsStored is what decides which of those two this turns out to be.
-                if (this._PendingStore != null)
+                if (this._PendingStore == pending)
                 {
-                    this.Status = _($"Saving {achievements.Count} achievements and {statistics.Count} statistics\u2026");
+                    this.Status = _($"Saving {DescribeCounts(achievements.Count, statistics.Count)}\u2026");
                 }
             }
             finally
             {
                 this.SetBusy(false);
             }
+        }
+
+        /// <summary>
+        /// Sends a store whose values are already set, and starts waiting for Steam's verdict on
+        /// it. Returns false, with nothing left pending, when Steam would not take the request.
+        /// </summary>
+        private bool Dispatch(PendingStore pending)
+        {
+            // Recorded before the request rather than after it. Steam's verdict can arrive on the
+            // very next callback pump, and a confirmation that landed before this view model knew
+            // what it was confirming would be dropped as unsolicited.
+            this._PendingStore = pending;
+            this._StoreConfirmationsExpected++;
+            this.RaiseBusyState();
+
+            if (this._Steam.StoreStats() == false)
+            {
+                this._StoreConfirmationsExpected--;
+                this._PendingStore = null;
+                this.RaiseBusyState();
+                return false;
+            }
+
+            // Already settled if the verdict came back inside the call; otherwise watched, so an
+            // answer that never comes cannot hold the screen for good.
+            if (this._PendingStore == pending)
+            {
+                this.WatchForVerdictAsync(pending).Forget();
+            }
+
+            return true;
+        }
+
+        private async Task WatchForVerdictAsync(PendingStore pending)
+        {
+            try
+            {
+                await Task.Delay(this._StoreConfirmationTimeout, this._ShutdownToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (this._PendingStore != pending)
+            {
+                // Settled, or already given up on for some other reason. Settling again is a
+                // no-op for a store that was answered, and the last word for one whose answer
+                // was taken off the books without ever reaching it.
+                pending.Settle(null);
+                return;
+            }
+
+            this.AbandonPendingStore();
+
+            // Its answer may still come, ahead of any later store's -- see _AbandonedVerdicts.
+            this._AbandonedVerdicts.Enqueue(Environment.TickCount64);
+
+            // The reload below (or, for a queued item, the one its run asks for) reads Steam
+            // afresh. A delivery held back while waiting would only finish ahead of it, and in
+            // doing so report the screen idle before the reload has answered.
+            this._DeferredStatsResult = null;
+            this.RaiseBusyState();
+
+            // A queued run reports from its own completion path, which sees this as an item
+            // Steam never answered for.
+            if (pending.IsQueuedItem == false)
+            {
+                this.ReportStoreNotConfirmed(null);
+            }
+        }
+
+        /// <summary>
+        /// Gives up on the store waiting for Steam's verdict, if there is one -- the pipe has
+        /// gone, the window is closing, or Steam has not answered in time. Returns whether one
+        /// was waiting.
+        /// </summary>
+        private bool AbandonPendingStore()
+        {
+            var pending = this._PendingStore;
+            this._PendingStore = null;
+            this._StoreConfirmationsExpected = 0;
+            pending?.Settle(null);
+            return pending != null;
         }
 
         /// <summary>
@@ -1166,13 +1427,17 @@ namespace SAM.Core.ViewModels
         /// </remarks>
         private void OnUserStatsStored(int result)
         {
-            // Oldest outstanding bucket first. Steam attaches no operation identity to a verdict,
-            // but it does deliver callbacks in order, so a queued run's outstanding verdicts are
-            // ahead of any store started after it -- and must not be spent settling one.
-            if (this._QueuedStoreConfirmationsExpected > 0)
+            // The answer to a store already given up on, if one is still due, comes first.
+            var now = Environment.TickCount64;
+            while (this._AbandonedVerdicts.Count > 0 &&
+                   now - this._AbandonedVerdicts.Peek() > (long)this._AbandonedVerdictLifetime.TotalMilliseconds)
             {
-                this._QueuedStoreConfirmationsExpected--;
-                this.HandleQueuedStoreConfirmation(result);
+                this._AbandonedVerdicts.Dequeue();
+            }
+
+            if (this._AbandonedVerdicts.Count > 0)
+            {
+                this._AbandonedVerdicts.Dequeue();
                 return;
             }
 
@@ -1189,67 +1454,81 @@ namespace SAM.Core.ViewModels
             // a store that has not been dispatched yet.
         }
 
-        /// <summary>Steam's verdict on one item a queued run dispatched.</summary>
-        private void HandleQueuedStoreConfirmation(int result)
-        {
-            if (result == _ResultOk)
-            {
-                // The run narrates its own progress and has already accepted each item it got
-                // through; a successful verdict adds nothing to that.
-                return;
-            }
-
-            this._UnconfirmedStoreResult = result;
-
-            if (this._IsQueuedStoreRunning == true)
-            {
-                // Reported from the run's own completion path rather than cutting across a run
-                // that is still going.
-                return;
-            }
-
-            // The run has already finished and reported. A refusal arriving only now still has
-            // to be surfaced, and still has to correct what the run provisionally accepted.
-            this.ReportStoreNotConfirmed(result);
-        }
-
-        /// <summary>Steam's verdict on the ordinary store waiting for it.</summary>
+        /// <summary>Steam's verdict on the store waiting for it.</summary>
         private void HandleStoreConfirmation(int result)
         {
             var pending = this._PendingStore;
             this._PendingStore = null;
 
+            if (pending == null)
+            {
+                this.RaiseBusyState();
+                this.RunDeferredStatsDelivery();
+                return;
+            }
+
+            try
+            {
+                if (result == _ResultOk)
+                {
+                    // What each item sent is what is accepted -- an edit made while the verdict was
+                    // on its way was not part of this store, and stays pending for the next one.
+                    var now = DateTime.Now;
+                    foreach (var achievement in pending.Achievements)
+                    {
+                        achievement.AcceptStored(now);
+                    }
+
+                    foreach (var statistic in pending.Statistics)
+                    {
+                        statistic.AcceptStored();
+                    }
+
+                    this.RaiseTotals();
+                }
+
+                this.RaiseBusyState();
+            }
+            finally
+            {
+                // Settled whatever the notifications above did. A queued run is waiting on this,
+                // and a handler that threw -- which the callback pump would swallow -- must not
+                // leave it waiting for the rest of the session.
+                pending.Settle(result);
+            }
+
+            if (pending.IsQueuedItem == true)
+            {
+                // The run narrates its own progress and reports how it ended. A refusal ends it
+                // with a reload of what Steam holds now; a delivery held back while the item
+                // waited would only finish ahead of that reload and report the screen idle before
+                // it had answered, so it is superseded, as for any other refusal below.
+                if (result == _ResultOk)
+                {
+                    this.RunDeferredStatsDelivery();
+                }
+                else
+                {
+                    this._DeferredStatsResult = null;
+                }
+
+                return;
+            }
+
             if (result == _ResultOk)
             {
-                if (pending == null)
-                {
-                    this.RaiseBusyState();
-                    return;
-                }
-
-                var now = DateTime.Now;
-                foreach (var achievement in pending.Achievements)
-                {
-                    achievement.AcceptPending(achievement.IsUnlocked == true ? now : null);
-                }
-
-                foreach (var statistic in pending.Statistics)
-                {
-                    statistic.AcceptPending();
-                }
-
-                this.RaiseTotals();
-                this.RaiseBusyState();
                 this.InfoRaised?.Invoke(
-                    _($"Stored {pending.Achievements.Count} achievements and {pending.Statistics.Count} statistics."));
+                    _($"Stored {DescribeCounts(pending.Achievements.Count, pending.Statistics.Count)}."));
                 this.UpdateStatus();
+                this.RunDeferredStatsDelivery();
                 return;
             }
 
             // Refused, or answered with something this application cannot interpret. Either way
             // the values were not kept, so nothing is accepted and the edits stay staged --
-            // discarding what the user typed would lose work Steam never took.
-            this.RaiseBusyState();
+            // discarding what the user typed would lose work Steam never took. The reload below
+            // reads what Steam holds now, so a delivery held back while waiting is superseded.
+            this._DeferredStatsResult = null;
             this.ReportStoreNotConfirmed(result);
         }
 
@@ -1264,10 +1543,8 @@ namespace SAM.Core.ViewModels
         /// unknown, which is what gets said -- no result code is given an explanation this
         /// application cannot stand behind.
         /// </remarks>
-        private void ReportStoreNotConfirmed(int result)
+        private void ReportStoreNotConfirmed(int? result)
         {
-            this._UnconfirmedStoreResult = null;
-
             this.ErrorRaised?.Invoke(result == _ResultInvalidParameter
                 ? "Steam rejected the store: one or more values broke a limit set by the game, or " +
                   "were out of date. Steam has restored its own values; your changes are still pending."
@@ -1277,31 +1554,54 @@ namespace SAM.Core.ViewModels
         }
 
         /// <summary>
-        /// What one <see cref="Store"/> sent and is waiting on Steam to confirm, held because
-        /// acceptance now happens when the verdict arrives rather than when the request goes out.
+        /// What one store -- an ordinary one, or one item of a queued run -- sent and is waiting
+        /// on Steam to confirm, held because acceptance happens when the verdict arrives rather
+        /// than when the request goes out.
         /// </summary>
         private sealed class PendingStore
         {
-            public PendingStore(List<AchievementViewModel> achievements, List<StatViewModel> statistics)
+            // Continuations run asynchronously: the verdict is settled from inside the Steam
+            // callback pump, and a queued run resuming inline there would go on to send its next
+            // item from the middle of that dispatch.
+            private readonly TaskCompletionSource<int?> _Verdict = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public PendingStore(List<AchievementViewModel> achievements, List<StatViewModel> statistics, bool isQueuedItem)
             {
                 this.Achievements = achievements;
                 this.Statistics = statistics;
+                this.IsQueuedItem = isQueuedItem;
             }
 
             public List<AchievementViewModel> Achievements { get; }
 
             public List<StatViewModel> Statistics { get; }
+
+            public bool IsQueuedItem { get; }
+
+            /// <summary>
+            /// Steam's result for this store, or <see langword="null"/> once it has been given up
+            /// on unanswered.
+            /// </summary>
+            public Task<int?> Verdict => this._Verdict.Task;
+
+            public void Settle(int? result) => this._Verdict.TrySetResult(result);
         }
 
         /// <summary>
         /// Stores every pending achievement one at a time instead of in a single batch, so a
-        /// large set of changes is never all-or-nothing: each achievement is fully committed
-        /// (set, then stored) before the next one starts, and the whole thing can be stopped
+        /// large set of changes is never all-or-nothing: each achievement is set, stored, and
+        /// confirmed by Steam before the next one starts, and the whole thing can be stopped
         /// partway through without losing whatever already went through.
         /// </summary>
         /// <remarks>
         /// Statistics are not part of this: they store as an ordinary batch alongside the
         /// first achievement, since staging them one at a time has no comparable benefit.
+        ///
+        /// An item counts as stored only once Steam's verdict on it is in, exactly as an
+        /// ordinary store does. The run used to accept each item the moment it was sent and go
+        /// on, so an item Steam then refused had already been shown as stored -- and the reload
+        /// that followed the refusal found no edit left to keep. Waiting costs the verdict's
+        /// round trip per item, which the pause between items already dwarfs.
         /// </remarks>
         private async Task RunQueuedStoreAsync()
         {
@@ -1330,88 +1630,105 @@ namespace SAM.Core.ViewModels
             this.QueuedStoreTotal = achievements.Count;
             this.QueuedStoreCompleted = 0;
 
+            var total = achievements.Count;
             var stored = 0;
+            string failure = null;
+            int? refusal = null;
+            var unanswered = false;
             try
             {
                 var statistics = this._AllStatistics.Where(s => s.IsModified == true).ToList();
+                var statisticsSent = false;
 
                 for (var i = 0; i < achievements.Count; i++)
                 {
-                    if (token.IsCancellationRequested == true)
+                    if (token.IsCancellationRequested == true ||
+                        this._IsSteamConnected == false ||
+                        this.ConfirmSameAccount() == false)
                     {
                         break;
                     }
 
+                    // Taken from the list as it stood when the run started, so it is checked
+                    // again here: a change the user has since put back is no longer theirs to
+                    // send -- sending it anyway was a write nobody asked for -- and one a reload
+                    // has since marked protected would only be refused, stopping the run.
                     var achievement = achievements[i];
-                    this.Status = _($"Storing {i + 1} of {achievements.Count}: {achievement.Name}\u2026");
-
-                    if (this._Steam.SetAchievement(achievement.Id, achievement.IsUnlocked) == false)
+                    if (achievement.IsModified == false || achievement.IsProtected == true)
                     {
-                        this.ErrorRaised?.Invoke(
-                            _($"An error occurred while setting the state for {achievement.Id}, stopping the queue."));
+                        total--;
+                        this.QueuedStoreTotal = total;
+                        continue;
+                    }
+
+                    // Named as the list names it: a hidden achievement the user has not revealed
+                    // keeps its name hidden here too.
+                    this.Status = _($"Storing {stored + 1} of {total}: {achievement.DisplayName}\u2026");
+
+                    if (achievement.Store(this._Steam) == false)
+                    {
+                        failure = _($"An error occurred while setting the state for {achievement.Id}, stopping the queue.");
                         break;
                     }
 
-                    // The first item also carries any pending statistics, so they are not
+                    // The first item sent also carries any pending statistics, so they are not
                     // silently dropped by a queue that only ever iterates achievements.
-                    var statisticsSet = 0;
-                    var statisticsFailed = false;
-                    if (i == 0)
+                    var itemStatistics = new List<StatViewModel>();
+                    if (statisticsSent == false)
                     {
+                        statisticsSent = true;
                         foreach (var statistic in statistics)
                         {
-                            if (statistic.Store(this._Steam) == true)
+                            if (statistic.Store(this._Steam) == false)
                             {
-                                statisticsSet++;
-                                continue;
+                                failure = _($"An error occurred while setting the value for {statistic.Id}, stopping the queue.");
+                                break;
                             }
 
-                            this.ErrorRaised?.Invoke(
-                                _($"An error occurred while setting the value for {statistic.Id}, stopping the queue."));
-                            statisticsFailed = true;
-                            break;
+                            itemStatistics.Add(statistic);
                         }
                     }
 
-                    if (statisticsFailed == true)
+                    if (failure != null)
                     {
                         // This item's achievement, and whatever statistics went through before
                         // the one that failed, are set but will now never be stored by this run.
-                        this.RollBackStaged(new[] { achievement }, statistics.Take(statisticsSet));
+                        this.RollBackStaged(new[] { achievement }, itemStatistics);
                         break;
                     }
 
-                    // Each item's store earns its own verdict from Steam. The queue does not wait
-                    // for it -- its pacing and per-item commitment are unchanged -- but the
-                    // confirmation is accounted for, so a refusal is noticed instead of landing
-                    // on a view model that is not expecting anything.
-                    this._QueuedStoreConfirmationsExpected++;
-                    if (this._Steam.StoreStats() == false)
+                    var pending = new PendingStore(new List<AchievementViewModel> { achievement }, itemStatistics, isQueuedItem: true);
+                    if (this.Dispatch(pending) == false)
                     {
-                        this._QueuedStoreConfirmationsExpected--;
-                        this.ErrorRaised?.Invoke("An error occurred while storing, stopping the queue.");
-                        this.RollBackStaged(new[] { achievement }, statistics.Take(statisticsSet));
+                        failure = "An error occurred while storing, stopping the queue.";
+                        this.RollBackStaged(new[] { achievement }, itemStatistics);
                         break;
                     }
 
-                    var now = DateTime.Now;
-                    achievement.AcceptPending(achievement.IsUnlocked == true ? now : null);
-                    if (i == 0)
+                    // Not cancellable: an item already sent is settled by Steam's answer to it, and
+                    // a cancel only keeps the next one from starting. A verdict that is never
+                    // coming -- disconnect, shutdown, no answer in time -- settles it as null.
+                    var verdict = await pending.Verdict.ConfigureAwait(true);
+                    if (verdict.HasValue == false)
                     {
-                        foreach (var statistic in statistics)
-                        {
-                            statistic.AcceptPending();
-                        }
+                        unanswered = true;
+                        break;
                     }
 
-                    stored = i + 1;
+                    if (verdict.Value != _ResultOk)
+                    {
+                        // Steam answers per store, so this is the item it refused. It was never
+                        // accepted, so it is still pending; nothing after it is sent.
+                        refusal = verdict.Value;
+                        break;
+                    }
+
+                    stored++;
                     this.QueuedStoreCompleted = stored;
-                    this.RaiseTotals();
 
                     if (i < achievements.Count - 1)
                     {
-                        var remaining = achievements.Count - stored;
-                        this.Status = _($"Stored {stored} of {achievements.Count}. {remaining} more queued\u2026");
+                        this.Status = _($"Stored {stored} of {total}. {total - stored} more queued\u2026");
 
                         try
                         {
@@ -1436,19 +1753,53 @@ namespace SAM.Core.ViewModels
 
             // Reported after the run has finished rather than inside it, so that a rejection's
             // reload is not immediately overwritten by the completion status above.
-            if (this._UnconfirmedStoreResult.HasValue == true)
+            if (this._ShutdownToken.IsCancellationRequested == true || this._IsSteamConnected == false)
             {
-                // Steam refused at least one of the stores this run dispatched. It answers per
-                // store, not per achievement, so there is no honest way to name which item --
-                // and no way to go on claiming the run stored what it sent.
-                this.ReportStoreNotConfirmed(this._UnconfirmedStoreResult.Value);
+                // Nowhere left to report to, or the disconnect has already said its piece --
+                // including that the last store may not have been saved.
                 return;
             }
 
-            this.InfoRaised?.Invoke(stored == achievements.Count
-                ? _($"Stored {stored} of {achievements.Count} achievements.")
-                : _($"Queued store stopped after {stored} of {achievements.Count} achievements."));
+            if (refusal.HasValue == true || unanswered == true)
+            {
+                this.ReportStoreNotConfirmed(refusal);
+                return;
+            }
+
+            if (failure != null)
+            {
+                // Said as the error it is. A success message after it used to replace it in the
+                // banner -- and then close itself -- so the failure was never seen.
+                this.ErrorRaised?.Invoke(failure + " " +
+                    _($"Stored {stored} of {total} {Noun(total, "achievement", "achievements")} before it stopped."));
+                return;
+            }
+
+            this.InfoRaised?.Invoke(stored == total
+                ? _($"Stored {stored} of {total} {Noun(total, "achievement", "achievements")}.")
+                : _($"Queued store stopped after {stored} of {total} {Noun(total, "achievement", "achievements")}."));
         }
+
+        /// <summary>
+        /// "1 achievement", "2 achievements and 1 statistic": each count in the right number,
+        /// and a kind with nothing in it left out, unless both are empty.
+        /// </summary>
+        internal static string DescribeCounts(int achievements, int statistics)
+        {
+            var achievementPart = _($"{achievements:N0} {Noun(achievements, "achievement", "achievements")}");
+            var statisticPart = _($"{statistics:N0} {Noun(statistics, "statistic", "statistics")}");
+
+            if (statistics == 0)
+            {
+                return achievementPart;
+            }
+
+            return achievements == 0
+                ? statisticPart
+                : achievementPart + " and " + statisticPart;
+        }
+
+        private static string Noun(int count, string one, string many) => count == 1 ? one : many;
 
         private void CancelQueuedStore()
         {
@@ -1545,10 +1896,35 @@ namespace SAM.Core.ViewModels
             }
 
             var matchedStatistics = 0;
+            var withheldStatistics = 0;
             foreach (var entry in snapshot.Statistics ?? Enumerable.Empty<StatisticSnapshotEntry>())
             {
                 if (string.IsNullOrEmpty(entry?.Id) == true || statisticsById.TryGetValue(entry.Id, out var statistic) == false)
                 {
+                    continue;
+                }
+
+                // Skipped, as a bulk toggle skips a protected achievement. Staging one used to
+                // put a validation error on an editor that cannot be used -- and that error
+                // refused every store until a reload happened to clear it.
+                if (statistic.IsProtected == true)
+                {
+                    continue;
+                }
+
+                // Editing statistics asks for an explicit acknowledgement that it can break
+                // games, and an import is not a way around it: it used to stage values into
+                // editors that, with the box unticked, could not even be changed back, and the
+                // next store wrote them.
+                if (this._AllowStatEditing == false)
+                {
+                    // Only worth mentioning if importing it would have changed something; an
+                    // export carries every statistic, changed or not.
+                    if (statistic.WouldChange(entry.Value) == true)
+                    {
+                        withheldStatistics++;
+                    }
+
                     continue;
                 }
 
@@ -1564,11 +1940,40 @@ namespace SAM.Core.ViewModels
                 this.AfterAchievementChange();
             }
 
-            this.InfoRaised?.Invoke(matchedAchievements + matchedStatistics == 0
-                ? "The snapshot did not match any currently-loaded achievements or statistics."
-                : _($"Imported snapshot: staged {matchedAchievements} achievement(s) and {matchedStatistics} statistic(s) for review."));
+            // Raised as a warning when something was left out: it asks the user to do something,
+            // and a confirmation closes on its own before they may have read it.
+            var outcome = DescribeImport(matchedAchievements, matchedStatistics, withheldStatistics);
+            if (withheldStatistics > 0)
+            {
+                this.WarningRaised?.Invoke(outcome);
+            }
+            else
+            {
+                this.InfoRaised?.Invoke(outcome);
+            }
 
             return true;
+        }
+
+        /// <summary>The largest file an import will read.</summary>
+        internal const long MaximumSnapshotFileLength = 16L * 1024 * 1024;
+
+        private const string _StatisticEditingHint =
+            "turn on \u201cI understand that editing statistics can break games\u201d on the Statistics tab and import again";
+
+        private static string DescribeImport(int achievements, int statistics, int withheldStatistics)
+        {
+            if (achievements + statistics == 0)
+            {
+                return withheldStatistics == 0
+                    ? "The snapshot did not match any currently-loaded achievements or statistics."
+                    : _($"Nothing was staged: the snapshot only has statistics, and statistic editing is off. To include them, {_StatisticEditingHint}.");
+            }
+
+            var staged = _($"Imported snapshot: staged {achievements} achievement(s) and {statistics} statistic(s) for review.");
+            return withheldStatistics == 0
+                ? staged
+                : staged + _($" {withheldStatistics} statistic(s) were left out because statistic editing is off; to include them, {_StatisticEditingHint}.");
         }
 
         private async Task ExportSnapshotAsync()
@@ -1627,6 +2032,14 @@ namespace SAM.Core.ViewModels
             GameSnapshot snapshot;
             try
             {
+                // A snapshot is kilobytes even for a game with thousands of achievements. The
+                // bound keeps a file picked by mistake -- a video, a disk image -- from being read
+                // whole into a 32-bit process before anything notices it is not one.
+                if (new FileInfo(path).Length > MaximumSnapshotFileLength)
+                {
+                    throw new FormatException("The file is far too large to be a snapshot.");
+                }
+
                 var text = await File.ReadAllTextAsync(path).ConfigureAwait(true);
                 snapshot = GameSnapshotSerializer.DetectFormat(path) == SnapshotFileFormat.Csv
                     ? GameSnapshotSerializer.FromCsv(text)
@@ -1687,11 +2100,35 @@ namespace SAM.Core.ViewModels
                 return;
             }
 
+            // Each answer above took a modal dialog, and the callback pump keeps running under
+            // one: Steam can have gone away, or the window begun closing, while the questions were
+            // up. An irreversible reset is not sent on the strength of a check made before them.
+            if (this._ShutdownToken.IsCancellationRequested == true)
+            {
+                return;
+            }
+
+            if (this._IsSteamConnected == false)
+            {
+                this.ErrorRaised?.Invoke("Steam went away before the reset could be sent, so nothing was reset.");
+                return;
+            }
+
+            if (this.ConfirmSameAccount() == false)
+            {
+                return;
+            }
+
             if (this._Steam.ResetAllStats(includeAchievements) == false)
             {
                 this.ErrorRaised?.Invoke("Failed to reset stats.");
                 return;
             }
+
+            // A reset stores on its own, and Steam answers that store like any other. Booked like
+            // the answer to a store given up on, so it is dropped rather than taken for the answer
+            // to whatever the user stores next.
+            this._AbandonedVerdicts.Enqueue(Environment.TickCount64);
 
             this.BeginLoad();
         }
@@ -1723,7 +2160,7 @@ namespace SAM.Core.ViewModels
         {
             foreach (var achievement in achievements)
             {
-                this._Steam.SetAchievement(achievement.Id, achievement.IsAchieved);
+                achievement.RestoreStored(this._Steam);
             }
 
             foreach (var statistic in statistics)

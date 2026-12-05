@@ -7,6 +7,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class BulkObservableCollectionTests
     {
         [Fact]

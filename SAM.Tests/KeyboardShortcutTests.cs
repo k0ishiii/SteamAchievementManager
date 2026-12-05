@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using SAM.Core.Steam;
 using SAM.Core.Steam.Schema;
@@ -20,6 +21,7 @@ namespace SAM.Tests
     /// an actual keypress can fake.
     /// </summary>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class KeyboardShortcutTests
     {
         private readonly WpfTestFixture _Fixture;
@@ -57,6 +59,61 @@ namespace SAM.Tests
                 Assert.True(handled);
                 AssertFocusMovedTo(window, searchBox);
 
+                window.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        /// <summary>
+        /// The search filters both lists, but the only search box used to live inside the
+        /// Achievements tab. A tab that is not selected is not in the visual tree at all, so from
+        /// the Statistics tab Ctrl+F aimed at a box that could not take focus and nothing
+        /// happened -- and a search typed on the other tab went on hiding statistics with nothing
+        /// on screen to say why.
+        /// </summary>
+        [Fact]
+        public void GameShellCtrlFOnTheStatisticsTabFocusesASearchBoxOnThatTab()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (window, manager) = BuildGameWindow();
+                manager.Load(BuildAchievementSchema());
+                FindVisualChildren<TabControl>(window)[0].SelectedIndex = 1;
+                WpfTestFixture.Pump();
+
+                Assert.True(InvokeShortcut(window, Key.F, ModifierKeys.Control));
+                WpfTestFixture.Pump();
+
+                var focused = FocusManager.GetFocusedElement(window) as TextBox;
+                Assert.NotNull(focused);
+                Assert.True(focused.IsVisible, "Ctrl+F focused a search box that is not on the tab being shown.");
+                Assert.Equal(
+                    nameof(AchievementManagerViewModel.SearchText),
+                    BindingOperations.GetBinding(focused, TextBox.TextProperty)?.Path.Path);
+
+                window.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        [Fact]
+        public void GameShellShowsASearchTypedOnOneTabOnTheOtherTabToo()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (window, manager) = BuildGameWindow();
+                manager.Load(BuildAchievementSchema());
+                manager.SearchText = "kills";
+
+                FindVisualChildren<TabControl>(window)[0].SelectedIndex = 1;
+                WpfTestFixture.Pump();
+
+                var visibleSearchBoxes = FindVisualChildren<TextBox>(window).FindAll(box =>
+                    box.IsVisible == true &&
+                    BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == nameof(AchievementManagerViewModel.SearchText));
+                Assert.Equal("kills", Assert.Single(visibleSearchBoxes).Text);
+
+                manager.SearchText = "";
                 window.Close();
                 WpfTestFixture.Pump();
             });

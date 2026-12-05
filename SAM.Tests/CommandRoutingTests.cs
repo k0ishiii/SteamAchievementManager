@@ -18,6 +18,7 @@ namespace SAM.Tests
     /// rather than launching unconditionally.
     /// </summary>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class CommandRoutingTests
     {
         private readonly WpfTestFixture _Fixture;

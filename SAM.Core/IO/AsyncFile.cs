@@ -49,11 +49,13 @@ namespace SAM.Core.IO
 
             try
             {
+                // Delete sharing lets a writer replace the entry while it is being read: this
+                // handle goes on reading the copy it opened, and the replacement does not fail.
                 using (FileStream stream = new(
                     path,
                     FileMode.Open,
                     FileAccess.Read,
-                    FileShare.ReadWrite,
+                    FileShare.ReadWrite | FileShare.Delete,
                     _BufferSize,
                     FileOptions.Asynchronous | FileOptions.SequentialScan))
                 {
@@ -122,15 +124,23 @@ namespace SAM.Core.IO
                     await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
 
+                // Replacing, not merely publishing. An entry whose content changes under a fixed
+                // key -- the game list -- has to be overwritten when it is written again; the
+                // rename used to fail on the existing file and keep the first copy ever written.
                 try
                 {
-                    File.Move(temporaryPath, path);
+                    File.Move(temporaryPath, path, overwrite: true);
                 }
-                catch (IOException) when (File.Exists(path) == true)
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    // Another SAM process published the same entry first; theirs is as good
-                    // as ours, so drop the temporary copy and report success.
+                    // Another writer -- this process or another SAM -- may have been replacing the
+                    // same entry at that instant, and then what is there now is exactly what this
+                    // write would have put there. Anything else that blocks a replace (a read-only
+                    // file, a reader that does not share deletion) left other bytes in place, and
+                    // that is a write that did not happen.
                     TryDelete(temporaryPath);
+                    var current = await TryReadAllBytesAsync(path, data.Length, cancellationToken).ConfigureAwait(false);
+                    return current != null && current.AsSpan().SequenceEqual(data);
                 }
                 return true;
             }

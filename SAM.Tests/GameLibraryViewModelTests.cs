@@ -10,6 +10,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class GameLibraryViewModelTests
     {
         private static GameLibraryViewModel Build(
@@ -47,6 +48,28 @@ namespace SAM.Tests
             Assert.True(steam.OwnershipQueryCount >= 6);
             Assert.Equal(2, library.DisplayedCount);
             Assert.Equal(new[] { "alpha game", "Zeta Game" }, library.Games.Select(g => g.Name));
+
+            library.Shutdown();
+        }
+
+        /// <summary>
+        /// Showing a single app by its id narrows the library to that one app, and the count
+        /// used to read "Showing 1 of 1 games."
+        /// </summary>
+        [Fact]
+        public async Task TheIdleStatusCountsOneGameInTheSingular()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            steam.Add(20, "alpha game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal"), new GameListEntry(20, "normal") });
+            await library.LoadAsync();
+
+            Assert.Equal("Showing 2 of 2 games.", library.Status);
+
+            library.AddGameById("20");
+
+            Assert.Equal("Showing 1 of 1 game.", library.Status);
 
             library.Shutdown();
         }
@@ -156,6 +179,81 @@ namespace SAM.Tests
             library.LaunchCommand.Execute(null);
 
             Assert.Equal(1, launched);
+            library.Shutdown();
+        }
+
+        /// <summary>
+        /// The game window takes a moment to appear, so a double-click that seems not to have
+        /// worked gets a second one. That used to open the same game in two windows, each
+        /// storing on its own.
+        /// </summary>
+        [Fact]
+        public async Task OpeningTheSameGameAgainStraightAwayIsTakenAsTheSameRequest()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            steam.Add(20, "Alpha Game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal"), new GameListEntry(20, "normal") });
+            library.RelaunchCooldownForTesting = TimeSpan.FromHours(1);
+            await library.LoadAsync();
+
+            var launched = new List<uint>();
+            library.LaunchRequested += game => launched.Add(game.Id);
+            var zeta = library.Games.Single(g => g.Id == 10);
+            var alpha = library.Games.Single(g => g.Id == 20);
+
+            library.LaunchCommand.Execute(zeta);
+            library.LaunchCommand.Execute(zeta);
+            Assert.Equal(new uint[] { 10 }, launched);
+
+            // A different game is a different request, cooldown or not.
+            library.LaunchCommand.Execute(alpha);
+            Assert.Equal(new uint[] { 10, 20 }, launched);
+            library.Shutdown();
+        }
+
+        /// <summary>
+        /// The cooldown is for a launch that worked and simply has not shown its window yet. One
+        /// that failed -- with an error on screen saying so -- has to be retryable at once.
+        /// </summary>
+        [Fact]
+        public async Task ALaunchThatFailedCanBeTriedAgainStraightAway()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal") });
+            library.RelaunchCooldownForTesting = TimeSpan.FromHours(1);
+            await library.LoadAsync();
+
+            var launched = 0;
+            library.LaunchRequested += _ => launched++;
+            var zeta = library.Games.Single();
+
+            library.LaunchCommand.Execute(zeta);
+            library.ReportLaunchFailed(zeta);
+            library.LaunchCommand.Execute(zeta);
+
+            Assert.Equal(2, launched);
+            library.Shutdown();
+        }
+
+        [Fact]
+        public async Task TheSameGameCanBeOpenedAgainOnceTheCooldownHasPassed()
+        {
+            FakeLibrary steam = new();
+            steam.Add(10, "Zeta Game");
+            var library = Build(steam, new[] { new GameListEntry(10, "normal") });
+            library.RelaunchCooldownForTesting = TimeSpan.Zero;
+            await library.LoadAsync();
+
+            var launched = 0;
+            library.LaunchRequested += _ => launched++;
+            var zeta = library.Games.Single();
+
+            library.LaunchCommand.Execute(zeta);
+            library.LaunchCommand.Execute(zeta);
+
+            Assert.Equal(2, launched);
             library.Shutdown();
         }
 
@@ -345,7 +443,7 @@ namespace SAM.Tests
             Assert.Equal(0, library.DisplayedCount);
             Assert.Equal("Nothing matches", library.EmptyTitle);
             Assert.Contains("category", library.EmptyDetail);
-            Assert.Contains("2", library.EmptyDetail);
+            Assert.StartsWith("Each of your 2 games is", library.EmptyDetail);
 
             // And turning the category on is in fact what fixes it.
             library.ShowDemos = true;
@@ -368,6 +466,9 @@ namespace SAM.Tests
             Assert.Equal(0, library.DisplayedCount);
             Assert.Contains("Demo", library.EmptyDetail);
             Assert.Contains("category", library.EmptyDetail);
+
+            // One match is one game, in the singular: this used to read "1 match ... but sit in".
+            Assert.StartsWith("1 game matches", library.EmptyDetail);
 
             library.Shutdown();
         }

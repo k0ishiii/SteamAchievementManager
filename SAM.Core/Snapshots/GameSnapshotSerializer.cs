@@ -199,7 +199,7 @@ namespace SAM.Core.Snapshots
                     case "Meta":
                         if (uint.TryParse(Field(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var appId) == false)
                         {
-                            throw new FormatException(_($"Row {row}: “{Field(5)}” is not a valid app ID."));
+                            throw new FormatException(_($"Row {row}: \u201c{Field(5)}\u201d is not a valid app ID."));
                         }
                         snapshot.AppId = appId;
                         if (DateTime.TryParse(Field(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp) == true)
@@ -214,7 +214,7 @@ namespace SAM.Core.Snapshots
                         var id = RestoreFormula(Field(1));
                         if (bool.TryParse(Field(2), out var isAchieved) == false)
                         {
-                            throw new FormatException(_($"Row {row}: achievement “{id}” has an unreadable state “{Field(2)}”."));
+                            throw new FormatException(_($"Row {row}: achievement \u201c{id}\u201d has an unreadable state \u201c{Field(2)}\u201d."));
                         }
 
                         snapshot.Achievements.Add(new AchievementSnapshotEntry
@@ -233,7 +233,7 @@ namespace SAM.Core.Snapshots
                         var id = RestoreFormula(Field(1));
                         if (double.TryParse(Field(4), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) == false)
                         {
-                            throw new FormatException(_($"Row {row}: statistic “{id}” has an unreadable value “{Field(4)}”."));
+                            throw new FormatException(_($"Row {row}: statistic \u201c{id}\u201d has an unreadable value \u201c{Field(4)}\u201d."));
                         }
 
                         snapshot.Statistics.Add(new StatisticSnapshotEntry

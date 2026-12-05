@@ -111,8 +111,17 @@ namespace SAM.Core.Steam
         /// </summary>
         bool TryGetGlobalAchievementPercentage(string id, out double percentage);
 
-        /// <summary>The SteamID64 of the currently signed-in Steam account.</summary>
+        /// <summary>
+        /// The SteamID64 of the account Steam was signed in to when this service was created.
+        /// </summary>
         ulong ActiveSteamId { get; }
+
+        /// <summary>
+        /// The SteamID64 Steam is signed in to right now, asked afresh, or 0 when it cannot be
+        /// read. Compared with <see cref="ActiveSteamId"/> before a write, so a write never goes to
+        /// a different account from the one on screen.
+        /// </summary>
+        ulong CurrentSteamId { get; }
 
         /// <summary>
         /// The currently signed-in account's persona name, or <see langword="null"/> when it

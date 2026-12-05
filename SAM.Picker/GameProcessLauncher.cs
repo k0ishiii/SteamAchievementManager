@@ -108,7 +108,10 @@ namespace SAM.Picker
 
             try
             {
-                Process.Start(CreateStartInfo(executablePath, appId));
+                // Nothing here waits on the game window or reads its exit code, so the handle
+                // Start returns is released straight away rather than one per launch being left
+                // for the finalizer.
+                Process.Start(CreateStartInfo(executablePath, appId))?.Dispose();
                 failure = GameLaunchFailure.None;
                 return true;
             }

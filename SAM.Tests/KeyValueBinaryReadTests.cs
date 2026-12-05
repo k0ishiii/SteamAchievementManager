@@ -11,6 +11,7 @@ namespace SAM.Tests
     /// streams in the format it reads: one byte of <see cref="KeyValueType"/>, a null-terminated
     /// UTF-8 name, an optional value, and a terminating <see cref="KeyValueType.End"/> per level.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class KeyValueBinaryReadTests
     {
         private static void WriteName(Stream stream, string name)

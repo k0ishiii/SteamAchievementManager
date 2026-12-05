@@ -24,10 +24,19 @@ using System.Runtime.InteropServices;
 
 namespace SAM.API.Types
 {
+    /// <summary>
+    /// <c>AppDataChanged_t</c>: Steam has new metadata -- a name, artwork -- for an app.
+    /// </summary>
+    /// <remarks>
+    /// Only the app id at its start is read. What follows it in Steam's declaration is a pair of
+    /// one-byte flags about where the change came from, which this used to declare as a single
+    /// <see cref="bool"/> -- marshalled as a four-byte BOOL, so both flags and two bytes of
+    /// padding -- and the library dropped every notification for which that came out zero.
+    /// Nothing here needs to know where a change came from.
+    /// </remarks>
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public struct AppDataChanged
     {
         public uint Id;
-        public bool Result;
     }
 }

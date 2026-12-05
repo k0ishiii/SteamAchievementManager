@@ -8,6 +8,7 @@ namespace SAM.Tests
     /// The master game list parser, driven directly with bytes -- no network, no cache. The list
     /// is downloaded over the internet, so what it must refuse matters as much as what it reads.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class GameCatalogTests
     {
         private static byte[] Xml(string text) => Encoding.UTF8.GetBytes(text);
@@ -30,6 +31,20 @@ namespace SAM.Tests
             Assert.Equal("demo", entries[1].Type);
             Assert.Equal("mod", entries[2].Type);
             Assert.Equal("junk", entries[3].Type);
+        }
+
+        /// <summary>
+        /// An id outside what an app id can be was cast straight to uint, which wraps: one past
+        /// uint.MaxValue plus 480 came out as 480, and -1 as 4294967295. The list is downloaded,
+        /// so a damaged or tampered entry is skipped instead of being turned into another app.
+        /// </summary>
+        [Fact]
+        public void AnIdThatIsNotAValidAppIdIsSkippedRatherThanWrappedIntoAnother()
+        {
+            var entries = GameCatalog.TryParse(Xml(
+                "<games><game>4294967776</game><game>-1</game><game>0</game><game>730</game></games>"));
+
+            Assert.Equal(730u, Assert.Single(entries).Id);
         }
 
         [Fact]

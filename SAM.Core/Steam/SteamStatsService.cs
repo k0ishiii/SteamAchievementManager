@@ -87,6 +87,10 @@ namespace SAM.Core.Steam
 
         public ulong ActiveSteamId { get; }
 
+        public ulong CurrentSteamId => this._IsDisposed == true
+            ? 0
+            : this._Client.SteamUser?.GetSteamId() ?? 0;
+
         public string ActivePersonaName { get; }
 
         public string ActiveAvatarFilePath { get; }

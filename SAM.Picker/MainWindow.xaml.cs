@@ -21,6 +21,7 @@
  */
 
 using System;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Threading;
 using SAM.Core.Steam;
@@ -61,6 +62,10 @@ namespace SAM.Picker
             this._Library = library;
             this._Library.LaunchRequested += this.OnLaunchRequested;
             this._Library.ErrorRaised += this.OnErrorRaised;
+
+            // Below input and rendering, so the window repaints, answers, and pumps Steam's
+            // callbacks between slices of the ownership scan instead of only after it.
+            this._Library.YieldBetweenSlices = YieldBelowInput;
 
             this.InitializeComponent();
 
@@ -111,6 +116,11 @@ namespace SAM.Picker
             this._Library.RunCallbacks();
         }
 
+        private static async Task YieldBelowInput()
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+        }
+
         private void OnLaunchRequested(GameViewModel game)
         {
             if (game == null)
@@ -124,8 +134,17 @@ namespace SAM.Picker
                 // not touch whatever kept the game window from starting. What the message can do
                 // is say which of the three things went wrong, since each has a different fix.
                 this.ShowNotification(DescribeLaunchFailure(failure), NotificationSeverity.Error, null);
+                this._Library.ReportLaunchFailed(game);
+                return;
             }
+
+            // The game window takes a moment to appear, and until it does nothing here changed,
+            // which is what made a launch look like a click that had not registered.
+            this.ShowNotification(DescribeLaunch(game), NotificationSeverity.Success, null);
         }
+
+        internal static string DescribeLaunch(GameViewModel game) =>
+            "Opening " + game.Name + " in its own window\u2026";
 
         /// <summary>
         /// Turns a launch failure into something the user can act on. Each case has a different
@@ -154,10 +173,7 @@ namespace SAM.Picker
 
         private void ShowNotification(string message, NotificationSeverity severity, ICommand retry)
         {
-            this._Notification.Message = message;
-            this._Notification.Severity = severity;
-            this._Notification.RetryCommand = retry;
-            this._Notification.IsOpen = true;
+            this._Notification.Show(message, severity, retry);
         }
 
         private void OnGameActivated(object sender, MouseButtonEventArgs e)

@@ -207,18 +207,11 @@
                 BorderBrush="{StaticResource Brush.Border.Subtle}"
                 BorderThickness="0,0,0,1"
                 Padding="14,10">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MaxWidth="360" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
+            <!-- One line while it fits. In a narrower window the groups at the end move to a
+                 second line, rather than squeezing the search box or running past the edge. -->
+            <controls:ToolbarPanel LineSpacing="10">
                 <!-- search -->
-                <Grid Grid.Column="0" MinWidth="210">
+                <Grid controls:ToolbarPanel.Fills="True" MinWidth="210" MaxWidth="360">
                     <TextBox x:Name="_SearchBox"
                              AutomationProperties.Name="Search games"
                              Padding="28,0,8,0"
@@ -241,10 +234,10 @@
                                Visibility="{Binding SearchText, Converter={StaticResource EmptyToVisible}}" />
                 </Grid>
 
-                <Rectangle Grid.Column="1" Style="{StaticResource Rule.Vertical}" Margin="12,4" />
+                <Rectangle Style="{StaticResource Rule.Vertical}" Margin="12,4" />
 
                 <!-- filters -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <CheckBox Content="Games" ToolTip="Show normal games" IsChecked="{Binding ShowNormalGames}" />
                     <CheckBox Content="Demos" Margin="14,0,0,0" ToolTip="Show demos" IsChecked="{Binding ShowDemos}" />
                     <CheckBox Content="Mods" Margin="14,0,0,0" ToolTip="Show mods" IsChecked="{Binding ShowMods}" />
@@ -252,7 +245,7 @@
                 </StackPanel>
 
                 <!-- sort -->
-                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                <StackPanel controls:ToolbarPanel.AlignsToEnd="True" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
                     <Path Style="{StaticResource Icon.Stroked}"
                           Margin="0,0,8,0"
                           VerticalAlignment="Center"
@@ -273,7 +266,7 @@
                 </StackPanel>
 
                 <!-- add / refresh -->
-                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel controls:ToolbarPanel.AlignsToEnd="True" Orientation="Horizontal" VerticalAlignment="Center">
                     <Grid Width="94">
                         <TextBox x:Name="_AddGameBox"
                                  AutomationProperties.Name="App ID to show"
@@ -295,18 +288,20 @@
                             CommandParameter="{Binding Text, ElementName=_AddGameBox}">
                         <Path Style="{StaticResource Icon.Stroked}" Data="{StaticResource Icon.Plus}" />
                     </Button>
+                    <!-- An ordinary button: the window's one accent button is the action it exists
+                         for, opening a game, in the status bar below. -->
                     <Button Margin="10,0,0,0"
-                            Style="{StaticResource Button.Accent}"
-                            Command="{Binding RefreshCommand}">
+                            Command="{Binding RefreshCommand}"
+                            AutomationProperties.Name="Refresh"
+                            ToolTip="Download the game list again and re-check which games you own (F5)">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource Icon.Stroked}"
-                                  Data="{StaticResource Icon.Refresh}"
-                                  Stroke="{StaticResource Brush.Text.OnAccent}" />
+                                  Data="{StaticResource Icon.Refresh}" />
                             <AccessText Margin="7,0,0,0" Text="_Refresh" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
-            </Grid>
+            </controls:ToolbarPanel>
         </Border>
 
         <!-- ============================ library ============================ -->
@@ -428,14 +423,15 @@
                            Text="{Binding Status}" />
 
                 <Button Grid.Column="2"
-                        Style="{StaticResource Button.Ghost}"
+                        Style="{StaticResource Button.Accent}"
                         Command="{Binding LaunchCommand}"
-                        ToolTip="Open the selected game (Enter)">
+                        AutomationProperties.Name="Manage achievements"
+                        ToolTip="Open the selected game's achievements in their own window, or bring that window forward (Enter or double-click)">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource Icon.Filled}"
                               Width="11" Height="11"
                               Data="{StaticResource Icon.Play}"
-                              Fill="{StaticResource Brush.Accent}" />
+                              Fill="{StaticResource Brush.Text.OnAccent}" />
                         <AccessText Margin="7,0,0,0" Text="_Manage achievements" />
                     </StackPanel>
                 </Button>

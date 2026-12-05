@@ -155,6 +155,11 @@ namespace SAM.Tests
 
         public ulong ActiveSteamId { get; set; } = 76561197960287930UL;
 
+        /// <summary>Set to simulate Steam having been signed in to another account since.</summary>
+        public ulong? SignedInSteamId;
+
+        public ulong CurrentSteamId => this.SignedInSteamId ?? this.ActiveSteamId;
+
         public string ActivePersonaName { get; set; } = "TestUser";
 
         public string ActiveAvatarFilePath { get; set; }

@@ -13,6 +13,7 @@ namespace SAM.Tests
     /// <see cref="EndOfStreamException"/> (never a made-up value, never a debug-build crash), and
     /// a long string costs linear time.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class StreamHelpersTests
     {
         private static MemoryStream Bytes(params byte[] data) => new(data, false);

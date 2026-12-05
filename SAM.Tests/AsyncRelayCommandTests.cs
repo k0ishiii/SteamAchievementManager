@@ -17,6 +17,7 @@ namespace SAM.Tests
     /// nothing. It is now handed back to the synchronization context the command was invoked on:
     /// in the shells that is the dispatcher, where the crash guard reports it.
     /// </remarks>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class AsyncRelayCommandTests
     {
         /// <summary>

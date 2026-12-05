@@ -377,8 +377,11 @@
                             CornerRadius="{StaticResource Radius.Medium}"
                             HorizontalAlignment="Stretch"
                             SnapsToDevicePixels="True">
+                        <!-- No Margin bound to Padding here: TextBoxBase already hands its
+                             Padding to this ScrollViewer itself, so binding it again inset every
+                             box twice, and typed search text started far to the right of its
+                             placeholder. -->
                         <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
                                       Background="Transparent"
                                       HorizontalAlignment="Stretch"
                                       HorizontalContentAlignment="Left"
@@ -722,7 +725,11 @@
                                 BorderThickness="0,0,0,1">
                             <TabPanel Margin="8,0,0,0" IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
                         </Border>
-                        <ContentPresenter Grid.Row="1"
+                        <!-- The name is the one TabControl looks its content host up by. Without
+                             it, UI Automation, and so a screen reader, saw the tab headers and
+                             nothing of what is under them. -->
+                        <ContentPresenter x:Name="PART_SelectedContentHost"
+                                          Grid.Row="1"
                                           ContentSource="SelectedContent"
                                           SnapsToDevicePixels="True" />
                     </Grid>

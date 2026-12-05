@@ -13,9 +13,22 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>8.2.0</Version>
-    <AssemblyVersion>8.2.0.0</AssemblyVersion>
-    <FileVersion>8.2.0.0</FileVersion>
+    <Version>8.3.0</Version>
+    <AssemblyVersion>8.3.0.0</AssemblyVersion>
+    <FileVersion>8.3.0.0</FileVersion>
+    <!-- No "+<commit>" suffix on the product version. release.ps1 builds and verifies the
+         package before it makes the release commit, so the hash the SDK would append is always
+         the commit before the release: a provenance claim about code the binaries were not
+         built from. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Release binaries record their sources and symbol file as /_/... rather than by the folder
+         they were built in. That folder sits under the builder's user profile, and every shipped
+         assembly used to carry its full path, account name included. release.ps1 checks the
+         package for it. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -27,6 +40,9 @@
     <!-- steamclient.dll exports 32-bit thiscall member functions; the whole stack is pinned
          to x86 because of it. -->
     <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
+    <!-- WPF leaves BinaryFormatter enabled for compatibility; nothing here uses it, so the
+         shipped runtime configuration turns it off. -->
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
   </PropertyGroup>
 </Project>
 

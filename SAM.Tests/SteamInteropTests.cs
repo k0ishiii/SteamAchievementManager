@@ -14,6 +14,7 @@ namespace SAM.Tests
     /// <remarks>
     /// Nothing here loads steamclient.dll, opens a pipe, or calls through a native pointer.
     /// </remarks>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class SteamInteropTests
     {
         [Theory]
@@ -56,8 +57,11 @@ namespace SAM.Tests
         }
 
         /// <summary>
-        /// Steam declares its callback structures under #pragma pack(push, 8) on Windows, so the
-        /// 64-bit steam id after the 32-bit result is aligned to 8.
+        /// Steam declares its callback structures under #pragma pack(push, 8) on Windows, but the
+        /// steam id is a CSteamID, which steamclientpublic.h declares under pack(push, 1): it is
+        /// 1-aligned, so it follows the 32-bit result at offset 12, and the leading uint64 pads
+        /// the whole structure to 24. 8.2.0 put the id at 16, which no code read, so no test of
+        /// behaviour could notice; this pins the layout itself.
         /// </summary>
         [Fact]
         public void UserStatsReceivedMatchesSteamsWindowsLayout()
@@ -65,7 +69,7 @@ namespace SAM.Tests
             Assert.Equal(24, Marshal.SizeOf<SAM.API.Types.UserStatsReceived>());
             Assert.Equal(0, (int)Marshal.OffsetOf<SAM.API.Types.UserStatsReceived>(nameof(SAM.API.Types.UserStatsReceived.GameId)));
             Assert.Equal(8, (int)Marshal.OffsetOf<SAM.API.Types.UserStatsReceived>(nameof(SAM.API.Types.UserStatsReceived.Result)));
-            Assert.Equal(16, (int)Marshal.OffsetOf<SAM.API.Types.UserStatsReceived>(nameof(SAM.API.Types.UserStatsReceived.SteamIdUser)));
+            Assert.Equal(12, (int)Marshal.OffsetOf<SAM.API.Types.UserStatsReceived>(nameof(SAM.API.Types.UserStatsReceived.SteamIdUser)));
         }
 
         [Fact]
@@ -81,9 +85,10 @@ namespace SAM.Tests
                     Marshal.WriteByte(buffer, i, 0xCC);
                 }
 
+                // The tail padding (bytes 20 to 23) stays poisoned.
                 Marshal.WriteInt64(buffer, 0, 480);
                 Marshal.WriteInt32(buffer, 8, 1);
-                Marshal.WriteInt64(buffer, 16, 76561197960287930L);
+                Marshal.WriteInt64(buffer, 12, 76561197960287930L);
 
                 var value = Marshal.PtrToStructure<SAM.API.Types.UserStatsReceived>(buffer);
 

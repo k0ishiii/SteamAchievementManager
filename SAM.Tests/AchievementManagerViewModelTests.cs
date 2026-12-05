@@ -11,6 +11,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class AchievementManagerViewModelTests
     {
         private static UserGameStatsSchema BuildSchema(FakeStats steam)
@@ -114,6 +115,43 @@ namespace SAM.Tests
             manager.Load(new UserGameStatsSchema(Enumerable.Empty<AchievementDefinition>(), Enumerable.Empty<StatDefinition>()));
 
             Assert.Equal("No achievements found.", manager.Status);
+
+            manager.IsStatisticsTabSelected = true;
+            Assert.Equal("No statistics found.", manager.Status);
+        }
+
+        /// <summary>
+        /// Both tabs share one search, so on the statistics tab the footer used to count the
+        /// matching achievements: "Showing 5 of 5 achievements." under a list of six statistics.
+        /// </summary>
+        [Fact]
+        public void StatusCountsTheStatisticsWhileTheirTabIsTheOneShown()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            manager.IsStatisticsTabSelected = true;
+            Assert.Equal("Showing 1 of 1 statistic.", manager.Status);
+
+            manager.SearchText = "alph";
+            Assert.Equal("Showing 0 of 1 statistic.", manager.Status);
+
+            manager.IsStatisticsTabSelected = false;
+            Assert.Equal("Showing 1 of 3 achievements.", manager.Status);
+        }
+
+        [Fact]
+        public void TheOfflineMessageOutranksTheCountOnEitherTab()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            steam.SimulateDisconnect();
+            manager.IsStatisticsTabSelected = true;
+
+            Assert.Equal(manager.DisconnectedMessage, manager.Status);
         }
 
         [Fact]
@@ -190,8 +228,25 @@ namespace SAM.Tests
             Assert.Equal(new[] { "ACH_A" }, steam.StoredAchievements);
             Assert.Equal(new[] { "kills" }, steam.StoredStats);
             Assert.Single(infos);
-            Assert.Contains("Stored", infos[0]);
+            Assert.Equal("Stored 1 achievement and 1 statistic.", infos[0]);
             Assert.False(manager.IsModified);
+        }
+
+        /// <summary>
+        /// The store message used to read "Stored 1 achievements and 0 statistics." for the
+        /// commonest store there is.
+        /// </summary>
+        [Theory]
+        [InlineData(1, 0, "1 achievement")]
+        [InlineData(2, 0, "2 achievements")]
+        [InlineData(0, 1, "1 statistic")]
+        [InlineData(0, 3, "3 statistics")]
+        [InlineData(1, 1, "1 achievement and 1 statistic")]
+        [InlineData(2, 3, "2 achievements and 3 statistics")]
+        [InlineData(0, 0, "0 achievements")]
+        public void CountsAreDescribedInTheRightNumberWithoutEmptyKinds(int achievements, int statistics, string expected)
+        {
+            Assert.Equal(expected, AchievementManagerViewModel.DescribeCounts(achievements, statistics));
         }
 
         [Fact]
@@ -942,6 +997,38 @@ namespace SAM.Tests
         /// the rebuilt lists, so this stays correct -- and this pins that, so a future
         /// confirmation that does depend on them cannot inherit the assumption silently.
         /// </summary>
+        /// <summary>
+        /// The callback pump runs underneath a modal dialog, so Steam can go away while the
+        /// three questions are up. The reset is irreversible; it is not sent on the strength of a
+        /// check made before the first of them.
+        /// </summary>
+        [Fact]
+        public async Task SteamGoingAwayDuringTheResetQuestionsMeansNoResetIsSent()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            ReentrantDialogService dialogs = new(
+                () =>
+                {
+                    if (steam.IsConnected == true)
+                    {
+                        steam.SimulateDisconnect();
+                    }
+                },
+                true,
+                true,
+                true);
+            AchievementManagerViewModel manager = new(steam, dialogs);
+            manager.RarityPollIntervalForTesting = TimeSpan.FromMilliseconds(1);
+            manager.Load(BuildSchema(steam));
+            var errors = new List<string>();
+            manager.ErrorRaised += errors.Add;
+
+            await manager.ResetAllCommand.ExecuteAsync(null);
+
+            Assert.Equal(0, steam.ResetCallCount);
+            Assert.Contains(errors, e => e.Contains("nothing was reset"));
+        }
+
         [Fact]
         public async Task AScheduleReloadDuringTheResetConfirmationDoesNotDisturbTheReset()
         {
@@ -1429,58 +1516,74 @@ namespace SAM.Tests
 
             Assert.DoesNotContain(infos, i => i.Contains("Stored"));
             Assert.Contains(errors, e => e.Contains("rejected"));
+
+            // The message says the changes are still pending, and they are: the refused item was
+            // never accepted, and the run sent nothing after it.
+            Assert.Equal(1, steam.StoreCallCount);
+            Assert.Equal(2, manager.ModifiedAchievementCount);
+
+            // ...including once the reload the refusal asks for comes back with what Steam put
+            // back. It used to find the refused item already accepted, nothing pending to keep,
+            // and drop the user's unlock.
+            steam.SeedAchievement("ACH_A", false);
+            manager.Load(BuildQueueableSchema(steam));
+            var alpha = manager.Achievements.First(a => a.Id == "ACH_A");
+            Assert.True(alpha.IsUnlocked);
+            Assert.True(alpha.IsModified);
         }
 
         /// <summary>
-        /// Steam attaches no operation identity to a verdict, so a queued run's verdicts and an
-        /// ordinary store's are told apart by which is outstanding and by the order Steam
-        /// delivers them in. A run's verdict arriving after the run finished must stay the run's:
-        /// spending it on a store started since would report that store as saved on the strength
-        /// of an answer to a different question.
+        /// A queued run counts an item as stored on Steam's verdict, not on sending it, and does
+        /// not send the next item until that verdict is in. It used to accept each item the
+        /// moment it was sent and carry on, so an item Steam then refused had already been shown
+        /// as stored -- and the verdicts still owed after the run had to be kept apart from any
+        /// store the user started next.
         /// </summary>
         [Fact]
-        public async Task AQueuedRunsLateVerdictCannotSettleAStoreStartedAfterIt()
+        public async Task AQueuedRunWaitsForEachItemsVerdictBeforeSendingTheNext()
         {
             FakeStats steam = new() { InstallPath = null, AutoConfirmStore = false };
             AchievementManagerViewModel manager = new(steam, new FakeDialogService());
             manager.QueuedStoreDelayForTesting = TimeSpan.FromMilliseconds(1);
             manager.RarityPollIntervalForTesting = TimeSpan.FromMilliseconds(1);
-            var schema = BuildQueueableSchema(steam);
-            manager.Load(schema);
+            manager.Load(BuildQueueableSchema(steam));
 
             var infos = new List<string>();
             manager.InfoRaised += infos.Add;
 
-            // A queued run of two items whose verdicts Steam has not delivered yet.
-            manager.Achievements.First(a => a.Id == "ACH_A").IsUnlocked = true;
-            manager.Achievements.First(a => a.Id == "ACH_C").IsUnlocked = true;
-            await manager.QueuedStoreCommand.ExecuteAsync(null);
+            var alpha = manager.Achievements.First(a => a.Id == "ACH_A");
+            var gamma = manager.Achievements.First(a => a.Id == "ACH_C");
+            alpha.IsUnlocked = true;
+            gamma.IsUnlocked = true;
 
-            var afterQueue = infos.Count;
+            var run = manager.QueuedStoreCommand.ExecuteAsync(null);
+
+            // Sent, not yet answered: nothing counted as stored, and nothing more sent.
+            Assert.Equal(1, steam.StoreCallCount);
+            Assert.Equal(0, manager.QueuedStoreCompleted);
+            Assert.True(alpha.IsModified);
+            Assert.True(manager.IsQueuedStoreRunning);
+
+            steam.RaiseStatsStored(1);
+            Assert.False(alpha.IsModified);
+            Assert.True(SpinUntil(() => steam.StoreCallCount == 2), "The second item was never sent.");
+            Assert.Equal(1, manager.QueuedStoreCompleted);
+            Assert.True(gamma.IsModified);
+
+            steam.RaiseStatsStored(1);
+            await run;
+
+            Assert.False(gamma.IsModified);
             Assert.False(manager.IsBusy);
-
-            // An ordinary store, dispatched and waiting on its own verdict.
-            manager.Achievements.First(a => a.Id == "ACH_B").IsUnlocked = true;
-            await manager.StoreCommand.ExecuteAsync(null);
-            Assert.True(manager.IsBusy);
-
-            // The queue's two late verdicts land first, in delivery order. Neither belongs to
-            // the store, so neither may finish it.
-            steam.RaiseStatsStored(1);
-            Assert.Equal(afterQueue, infos.Count);
-            Assert.True(manager.IsBusy);
-            Assert.True(manager.Achievements.First(a => a.Id == "ACH_B").IsModified);
-
-            steam.RaiseStatsStored(1);
-            Assert.Equal(afterQueue, infos.Count);
-            Assert.True(manager.IsBusy);
-
-            // Only the store's own verdict settles it.
-            steam.RaiseStatsStored(1);
-            Assert.Equal(afterQueue + 1, infos.Count);
-            Assert.False(manager.IsBusy);
-            Assert.False(manager.IsModified);
+            Assert.Contains("Stored 2 of 2 achievements.", infos);
         }
+
+        /// <summary>
+        /// Waits for a condition that another thread makes true. Generous on purpose: a loaded
+        /// machine may be slow, never early.
+        /// </summary>
+        private static bool SpinUntil(Func<bool> condition) =>
+            System.Threading.SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(10));
 
         /// <summary>
         /// Clearing an abandoned store changes the composed busy state, and a bound busy
@@ -1597,6 +1700,7 @@ namespace SAM.Tests
             FakeStats steam = new() { InstallPath = null };
             AchievementManagerViewModel manager = new(steam, new FakeDialogService());
             manager.Load(BuildSchema(steam));
+            manager.AllowStatEditing = true;
 
             var infos = new List<string>();
             manager.InfoRaised += infos.Add;
@@ -1755,6 +1859,35 @@ namespace SAM.Tests
                 {
                     File.Delete(path);
                 }
+            }
+        }
+
+        [Fact]
+        public async Task ImportRefusesAFileFarTooLargeToBeASnapshotWithoutReadingIt()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"sam-import-huge-{Guid.NewGuid():N}.json");
+            using (var stream = new FileStream(path, FileMode.CreateNew))
+            {
+                // Sparse in practice: only the length matters to the check.
+                stream.SetLength(AchievementManagerViewModel.MaximumSnapshotFileLength + 1);
+            }
+
+            try
+            {
+                FakeStats steam = new() { InstallPath = null };
+                AchievementManagerViewModel manager = new(steam, new FakeDialogService { OpenFilePathToReturn = path });
+                manager.Load(BuildSchema(steam));
+                var errors = new List<string>();
+                manager.ErrorRaised += errors.Add;
+
+                await manager.ImportSnapshotCommand.ExecuteAsync(null);
+
+                Assert.Contains(errors, e => e.Contains("too large"));
+                Assert.False(manager.IsModified);
+            }
+            finally
+            {
+                File.Delete(path);
             }
         }
 

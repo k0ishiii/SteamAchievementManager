@@ -14,6 +14,7 @@ namespace SAM.Tests
     /// Loads a schema end to end -- a binary key-values file on disk, where Steam would keep it,
     /// through the reader and the parser -- rather than handing the parser a prebuilt tree.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class UserGameStatsSchemaLoadTests : IDisposable
     {
         private readonly string _InstallPath;

@@ -13,6 +13,7 @@ namespace SAM.Tests
     /// private, so these reach it with reflection the same way the rest of the suite reaches
     /// other implementation details that have no public seam.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class UserGameStatsSchemaTests
     {
         private static readonly MethodInfo _Parse =

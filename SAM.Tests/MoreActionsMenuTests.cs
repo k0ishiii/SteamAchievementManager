@@ -19,6 +19,7 @@ namespace SAM.Tests
     /// DataContext and both items bound to no command: clicking Export or Import did nothing.
     /// </remarks>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class MoreActionsMenuTests
     {
         private readonly WpfTestFixture _Fixture;

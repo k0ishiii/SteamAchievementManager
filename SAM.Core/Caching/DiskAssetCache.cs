@@ -46,6 +46,13 @@ namespace SAM.Core.Caching
         private const int _ShardLength = 2;
         private const long _MaximumEntryLength = 32 * 1024 * 1024;
 
+        /// <summary>
+        /// How old a temporary file has to be before a prune takes it for an orphan. A write in
+        /// progress -- in this process, or in the other shell, which shares the cache -- holds its
+        /// temporary file for milliseconds; one that is an hour old was abandoned.
+        /// </summary>
+        private static readonly TimeSpan _OrphanedTemporaryAge = TimeSpan.FromHours(1);
+
         private readonly string _Root;
         private readonly object _Lock;
         private readonly HashSet<string> _KnownDirectories;
@@ -163,6 +170,7 @@ namespace SAM.Core.Caching
                 }
 
                 var cutoff = DateTime.UtcNow - maximumAge;
+                var temporaryCutoff = DateTime.UtcNow - _OrphanedTemporaryAge;
                 foreach (var path in Directory.EnumerateFiles(this._Root, "*", SearchOption.AllDirectories))
                 {
                     if (cancellationToken.IsCancellationRequested == true)
@@ -172,8 +180,11 @@ namespace SAM.Core.Caching
 
                     try
                     {
+                        // A temporary file is only an orphan once it is old. Deleting every one on
+                        // sight also took the file of a write still under way, between its close
+                        // and the rename that publishes it -- and that write then failed.
                         var isTemporary = path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
-                        if (isTemporary == false && File.GetLastWriteTimeUtc(path) >= cutoff)
+                        if (File.GetLastWriteTimeUtc(path) >= (isTemporary == true ? temporaryCutoff : cutoff))
                         {
                             continue;
                         }

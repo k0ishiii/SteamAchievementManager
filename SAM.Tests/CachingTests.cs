@@ -12,6 +12,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class CacheKeyTests
     {
         [Fact]
@@ -42,6 +43,7 @@ namespace SAM.Tests
         }
     }
 
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class DiskAssetCacheTests : IDisposable
     {
         private readonly string _Category = "selftest-" + Guid.NewGuid().ToString("N");
@@ -66,6 +68,28 @@ namespace SAM.Tests
             Assert.Equal(payload, read);
             Assert.True(cache.TryGetAge(key, out var age));
             Assert.True(age < TimeSpan.FromMinutes(1));
+        }
+
+        /// <summary>
+        /// An entry whose content changes under a fixed key -- the game list is one -- has to be
+        /// replaced when written again. The rename that publishes a write did not overwrite, and
+        /// its failure on an existing entry was taken for another process winning a race, so the
+        /// first copy ever cached stayed for good: its age never moved, the list was downloaded
+        /// again on every start, and offline the oldest list was all there was.
+        /// </summary>
+        [Fact]
+        public async Task WritingAnExistingEntryReplacesIt()
+        {
+            DiskAssetCache cache = new(this._Category);
+            var key = CacheKey.FromIdentity("rewritten");
+            Assert.True(await cache.WriteAsync(key, new byte[] { 1, 2, 3 }, CancellationToken.None));
+            File.SetLastWriteTimeUtc(cache.GetEntryPath(key), DateTime.UtcNow.AddDays(-1));
+
+            Assert.True(await cache.WriteAsync(key, new byte[] { 4, 5, 6 }, CancellationToken.None));
+
+            Assert.Equal(new byte[] { 4, 5, 6 }, await cache.TryReadAsync(key, CancellationToken.None));
+            Assert.True(cache.TryGetAge(key, out var age));
+            Assert.True(age < TimeSpan.FromHours(1), $"The entry still reads as {age} old.");
         }
 
         [Fact]
@@ -103,8 +127,10 @@ namespace SAM.Tests
             await cache.WriteAsync(staleKey, new byte[] { 4, 5, 6 }, CancellationToken.None);
             File.SetLastWriteTimeUtc(cache.GetEntryPath(staleKey), DateTime.UtcNow.AddDays(-200));
 
+            // Abandoned by a write that never finished, long ago.
             var orphan = cache.GetEntryPath(freshKey) + ".abandoned.tmp";
             File.WriteAllBytes(orphan, new byte[] { 0 });
+            File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddHours(-2));
 
             var removed = await cache.PruneAsync(TimeSpan.FromDays(90), CancellationToken.None);
 
@@ -112,6 +138,27 @@ namespace SAM.Tests
             Assert.Null(await cache.TryReadAsync(staleKey, CancellationToken.None));
             Assert.NotNull(await cache.TryReadAsync(freshKey, CancellationToken.None));
             Assert.False(File.Exists(orphan));
+        }
+
+        /// <summary>
+        /// The prune runs in the background at startup, while artwork is being downloaded and
+        /// written -- by this shell and by the other one, which shares the cache. A temporary file
+        /// written a moment ago belongs to a write that is still under way.
+        /// </summary>
+        [Fact]
+        public async Task PruneLeavesTheTemporaryFileOfAWriteStillUnderWay()
+        {
+            DiskAssetCache cache = new(this._Category);
+            var key = CacheKey.FromIdentity("prune-in-flight");
+            await cache.WriteAsync(key, new byte[] { 1 }, CancellationToken.None);
+
+            var inFlight = cache.GetEntryPath(key) + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(inFlight, new byte[] { 0 });
+
+            var removed = await cache.PruneAsync(TimeSpan.FromDays(90), CancellationToken.None);
+
+            Assert.Equal(0, removed);
+            Assert.True(File.Exists(inFlight));
         }
 
         public void Dispose()
@@ -124,6 +171,7 @@ namespace SAM.Tests
         }
     }
 
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class AssetCacheTests : IDisposable
     {
         private readonly string _Category = "selftest-assetcache-" + Guid.NewGuid().ToString("N");
@@ -221,6 +269,7 @@ namespace SAM.Tests
         }
     }
 
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class CacheLocationWritabilityTests
     {
         private static readonly MethodInfo _IsWritable = typeof(CacheLocation)
@@ -261,6 +310,7 @@ namespace SAM.Tests
         }
     }
 
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class AsyncFileTests : IDisposable
     {
         private readonly string _Directory = Path.Combine(Path.GetTempPath(), "SAM.Tests-" + Guid.NewGuid().ToString("N"));
@@ -290,6 +340,25 @@ namespace SAM.Tests
             Assert.Empty(Directory.GetFiles(this._Directory, "*.tmp"));
         }
 
+        /// <summary>
+        /// A replace that is blocked -- here by a reader that does not share deletion -- leaves the
+        /// old bytes in place, and that is reported as the failed write it is, not as success.
+        /// </summary>
+        [Fact]
+        public async Task AReplaceThatIsBlockedIsReportedAsAFailedWrite()
+        {
+            var path = Path.Combine(this._Directory, "blocked.bin");
+            Assert.True(await AsyncFile.TryWriteAllBytesAtomicAsync(path, new byte[] { 1, 2, 3 }, CancellationToken.None));
+
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.False(await AsyncFile.TryWriteAllBytesAtomicAsync(path, new byte[] { 4, 5, 6 }, CancellationToken.None));
+            }
+
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
+            Assert.Empty(Directory.GetFiles(this._Directory, "*.tmp"));
+        }
+
         [Fact]
         public async Task ReadRejectsAnOversizeOrMissingFile()
         {
@@ -306,6 +375,7 @@ namespace SAM.Tests
         }
     }
 
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class TaskExtensionsTests
     {
         [Fact]

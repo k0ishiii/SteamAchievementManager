@@ -28,12 +28,15 @@ namespace SAM.API.Types
     /// <c>UserStatsReceived_t</c>, laid out exactly as Steam lays it out on Windows.
     /// </summary>
     /// <remarks>
-    /// Steam declares its callback structures under <c>#pragma pack(push, 8)</c> on Windows, so
-    /// the 64-bit steam id that follows the 32-bit result is aligned to 8: it sits at offset
-    /// 16, not 12, and the whole structure is 24 bytes. The <c>Pack = 1</c> declaration this
-    /// replaces read the first two fields correctly -- which is all the application uses -- but
-    /// put <see cref="SteamIdUser"/> four bytes early, where it picked up the padding and only
-    /// half of the real id.
+    /// Steam declares its callback structures under <c>#pragma pack(push, 8)</c> on Windows, but
+    /// the steam id is a <c>CSteamID</c>, and <c>steamclientpublic.h</c> declares that class under
+    /// <c>#pragma pack(push, 1)</c>: its alignment is 1, so it follows the 32-bit result directly,
+    /// at offset 12. The structure is still 24 bytes, because its leading 64-bit game id gives the
+    /// whole of it an alignment of 8 and that pads its tail. (8.2.0 moved the id to offset 16 on
+    /// the reasoning that a 64-bit member is 8-aligned; that is true of a plain uint64, not of a
+    /// class Steam packs to 1, and Proton's generated Windows layout of this structure agrees:
+    /// <c>m_steamIDUser</c> at 12, then 4 bytes of padding. Nothing reads the id today, so the
+    /// mistake never showed.)
     /// </remarks>
     [StructLayout(LayoutKind.Explicit, Size = 24)]
     public struct UserStatsReceived
@@ -44,7 +47,7 @@ namespace SAM.API.Types
         [FieldOffset(8)]
         public int Result;
 
-        [FieldOffset(16)]
+        [FieldOffset(12)]
         public ulong SteamIdUser;
     }
 }

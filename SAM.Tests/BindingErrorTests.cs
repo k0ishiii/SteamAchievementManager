@@ -29,6 +29,7 @@ namespace SAM.Tests
     /// an address to download from.
     /// </remarks>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class BindingErrorTests
     {
         private readonly WpfTestFixture _Fixture;

@@ -8,6 +8,7 @@ namespace SAM.Tests
     /// Drives <see cref="KeyValue.ParseText"/> directly against hand-written text, in the
     /// shape of Steam's own <c>config/loginusers.vdf</c>.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class KeyValueTextReadTests
     {
         private const string _Sample = @"

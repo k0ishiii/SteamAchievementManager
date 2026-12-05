@@ -13,6 +13,7 @@ using Xunit;
 namespace SAM.Tests
 {
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class NotificationBannerTests
     {
         private readonly WpfTestFixture _Fixture;
@@ -155,6 +156,92 @@ namespace SAM.Tests
                 var retryButton = buttons.SingleOrDefault(b => (string)b.GetValue(AutomationProperties.NameProperty) == "Retry");
                 Assert.NotNull(retryButton);
                 Assert.NotEqual(Visibility.Visible, retryButton.Visibility);
+
+                host.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        /// <summary>
+        /// Pumps until <paramref name="done"/> holds or the time runs out, sleeping between
+        /// passes so a dispatcher timer has real time to elapse. Generous on purpose: a loaded
+        /// machine may tick late, never early.
+        /// </summary>
+        private static bool PumpUntil(System.Func<bool> done, int timeoutMilliseconds)
+        {
+            var deadline = System.Environment.TickCount64 + timeoutMilliseconds;
+            while (done() == false)
+            {
+                if (System.Environment.TickCount64 > deadline)
+                {
+                    return false;
+                }
+
+                System.Threading.Thread.Sleep(10);
+                WpfTestFixture.Pump();
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// A confirmation is only true of the moment it was raised; left up, "Stored ..." went on
+        /// sitting above the next batch of staged changes as if it covered those too.
+        /// </summary>
+        [Fact]
+        public void ASuccessClosesOnItsOwn()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (host, banner) = BuildHostedBanner();
+                banner.SuccessCloseDelay = System.TimeSpan.FromMilliseconds(30);
+
+                // Asserted before anything is pumped: the first pass applies the template, which
+                // can on its own outlast a delay this short.
+                banner.Show("Stored 2 achievements and 0 statistics.", NotificationSeverity.Success, null);
+                Assert.True(banner.IsOpen);
+
+                Assert.True(PumpUntil(() => banner.IsOpen == false, 5000), "The success banner never closed.");
+
+                host.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        [Theory]
+        [InlineData(NotificationSeverity.Error)]
+        [InlineData(NotificationSeverity.Warning)]
+        public void AnErrorOrAWarningStaysUntilDismissed(NotificationSeverity severity)
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (host, banner) = BuildHostedBanner();
+                banner.SuccessCloseDelay = System.TimeSpan.FromMilliseconds(30);
+
+                banner.Show("Something needs attention.", severity, null);
+
+                // Several times the success delay; nothing should have closed it.
+                PumpUntil(() => false, 300);
+                Assert.True(banner.IsOpen);
+
+                host.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
+        [Fact]
+        public void AnErrorReplacingAnOpenSuccessIsNotClosedByTheSuccessCountdown()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (host, banner) = BuildHostedBanner();
+                banner.SuccessCloseDelay = System.TimeSpan.FromMilliseconds(100);
+
+                banner.Show("Stored 1 achievement.", NotificationSeverity.Success, null);
+                banner.Show("Steam did not confirm the store.", NotificationSeverity.Error, null);
+
+                PumpUntil(() => false, 400);
+                Assert.True(banner.IsOpen);
+                Assert.Equal(NotificationSeverity.Error, banner.Severity);
 
                 host.Close();
                 WpfTestFixture.Pump();

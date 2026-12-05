@@ -18,6 +18,7 @@ namespace SAM.Tests
     /// a URL ACL reservation or elevation for its prefix on Windows, which a plain loopback TCP
     /// socket on an OS-assigned port does not.
     /// </remarks>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class HttpDownloaderTests
     {
         private static Uri StartOneShotServer(int statusCode, string reason, string body = "")

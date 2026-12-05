@@ -16,6 +16,7 @@ namespace SAM.Tests
     /// thread and back -- exactly the behaviour under test.
     /// </summary>
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class ActiveAccountBadgeTests
     {
         private readonly WpfTestFixture _Fixture;

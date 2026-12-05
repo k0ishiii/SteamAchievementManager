@@ -141,7 +141,7 @@ namespace SAM.Core.ViewModels
             // the editor has no tooltip at all instead of popping an empty one.
             return parts.Count == 0
                 ? null
-                : string.Join(" · ", parts);
+                : string.Join(" \u00b7 ", parts);
         }
 
         /// <summary>A short note on why a stat cannot be edited freely, or an empty string.</summary>
@@ -208,7 +208,10 @@ namespace SAM.Core.ViewModels
                    (this.Id != null && this.Id.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
-        /// <summary>Writes the pending value through a service. Returns false on refusal.</summary>
+        /// <summary>
+        /// Writes the pending value through a service, and remembers it as the value a later
+        /// confirmation of this store confirms. Returns false on refusal.
+        /// </summary>
         internal abstract bool Store(Steam.ISteamStatsService steam);
 
         /// <summary>
@@ -217,8 +220,19 @@ namespace SAM.Core.ViewModels
         /// </summary>
         internal abstract bool RestoreStored(Steam.ISteamStatsService steam);
 
-        /// <summary>Accepts the pending value as the stored truth after a successful store.</summary>
-        internal abstract void AcceptPending();
+        /// <summary>
+        /// Accepts the value the last <see cref="Store"/> sent as the stored truth, once Steam
+        /// has confirmed it, and re-checks whatever the editor holds now against it.
+        /// </summary>
+        /// <remarks>
+        /// The value that was sent, not the pending one: the editor stays usable while a store
+        /// waits for Steam's verdict, so a value typed in that window -- Ctrl+S mid-entry is
+        /// enough -- was never part of what Steam is confirming. Accepting the pending value
+        /// reported it as stored, and left nothing pending for the next store to send. The
+        /// re-check matters for the same reason: increment-only and the per-update limit are
+        /// measured from the stored value, which has just moved.
+        /// </remarks>
+        internal abstract void AcceptStored();
 
         /// <summary>
         /// Stages a value that arrived as a number rather than as typed text -- an imported
@@ -231,6 +245,12 @@ namespace SAM.Core.ViewModels
         /// more -- turned every fractional value in the snapshot into a validation error.
         /// </remarks>
         internal abstract void StageImportedValue(double value);
+
+        /// <summary>
+        /// Whether staging <paramref name="value"/> through <see cref="StageImportedValue"/> would
+        /// change what this editor holds -- judged the way staging would round or narrow it.
+        /// </summary>
+        internal abstract bool WouldChange(double value);
 
         protected void SetInitialText(string text)
         {
@@ -273,6 +293,7 @@ namespace SAM.Core.ViewModels
 
         private int _OriginalValue;
         private int _PendingValue;
+        private int _SentValue;
 
         public IntegerStatViewModel(IntegerStatDefinition definition, int value)
             : base(definition)
@@ -280,6 +301,7 @@ namespace SAM.Core.ViewModels
             this._Definition = definition;
             this._OriginalValue = value;
             this._PendingValue = value;
+            this._SentValue = value;
             this.SetInitialText(value.ToString(CultureInfo.CurrentCulture));
         }
 
@@ -350,7 +372,8 @@ namespace SAM.Core.ViewModels
 
         internal override bool Store(Steam.ISteamStatsService steam)
         {
-            return steam.SetIntegerStat(this.Id, this._PendingValue);
+            this._SentValue = this._PendingValue;
+            return steam.SetIntegerStat(this.Id, this._SentValue);
         }
 
         internal override bool RestoreStored(Steam.ISteamStatsService steam)
@@ -358,10 +381,10 @@ namespace SAM.Core.ViewModels
             return steam.SetIntegerStat(this.Id, this._OriginalValue);
         }
 
-        internal override void AcceptPending()
+        internal override void AcceptStored()
         {
-            this._OriginalValue = this._PendingValue;
-            this.IsModified = false;
+            this._OriginalValue = this._SentValue;
+            this.Validate();
             this.Raise(nameof(this.StoredValueText));
         }
 
@@ -374,6 +397,13 @@ namespace SAM.Core.ViewModels
             this.ValueText = double.IsFinite(value) == true && Math.Abs(value) < long.MaxValue
                 ? ((long)Math.Round(value)).ToString(CultureInfo.CurrentCulture)
                 : value.ToString(CultureInfo.CurrentCulture);
+        }
+
+        internal override bool WouldChange(double value)
+        {
+            return double.IsFinite(value) == false ||
+                   Math.Abs(value) >= long.MaxValue ||
+                   (long)Math.Round(value) != this._PendingValue;
         }
 
         /// <summary>
@@ -430,6 +460,7 @@ namespace SAM.Core.ViewModels
 
         private float _OriginalValue;
         private float _PendingValue;
+        private float _SentValue;
 
         public FloatStatViewModel(FloatStatDefinition definition, float value)
             : base(definition)
@@ -437,6 +468,7 @@ namespace SAM.Core.ViewModels
             this._Definition = definition;
             this._OriginalValue = value;
             this._PendingValue = value;
+            this._SentValue = value;
             this.SetInitialText(value.ToString(CultureInfo.CurrentCulture));
         }
 
@@ -521,7 +553,8 @@ namespace SAM.Core.ViewModels
 
         internal override bool Store(Steam.ISteamStatsService steam)
         {
-            return steam.SetFloatStat(this.Id, this._PendingValue);
+            this._SentValue = this._PendingValue;
+            return steam.SetFloatStat(this.Id, this._SentValue);
         }
 
         internal override bool RestoreStored(Steam.ISteamStatsService steam)
@@ -529,10 +562,10 @@ namespace SAM.Core.ViewModels
             return steam.SetFloatStat(this.Id, this._OriginalValue);
         }
 
-        internal override void AcceptPending()
+        internal override void AcceptStored()
         {
-            this._OriginalValue = this._PendingValue;
-            this.IsModified = false;
+            this._OriginalValue = this._SentValue;
+            this.Validate();
             this.Raise(nameof(this.StoredValueText));
         }
 
@@ -541,6 +574,11 @@ namespace SAM.Core.ViewModels
             // Narrowed to float first, which is all the statistic can hold, so the editor shows
             // the shortest text for that value rather than the double's longer expansion of it.
             this.ValueText = ((float)value).ToString(CultureInfo.CurrentCulture);
+        }
+
+        internal override bool WouldChange(double value)
+        {
+            return ((float)value).Equals(this._PendingValue) == false;
         }
 
         /// <summary>

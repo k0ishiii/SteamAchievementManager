@@ -6,6 +6,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class StatViewModelTests
     {
         [Fact]
@@ -159,7 +160,7 @@ namespace SAM.Tests
             Assert.True(kills.Store(stats));
             Assert.Contains("kills", stats.StoredStats);
 
-            kills.AcceptPending();
+            kills.AcceptStored();
             Assert.False(kills.IsModified);
         }
 
@@ -423,7 +424,10 @@ namespace SAM.Tests
             kills.ValueText = "99";
             Assert.Equal("42", kills.StoredValueText);
 
-            kills.AcceptPending();
+            Assert.True(kills.Store(new FakeStats()));
+            Assert.Equal("42", kills.StoredValueText);
+
+            kills.AcceptStored();
             Assert.Equal("99", kills.StoredValueText);
         }
 
@@ -443,7 +447,8 @@ namespace SAM.Tests
             kills.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
             kills.ValueText = "99";
-            kills.AcceptPending();
+            kills.Store(new FakeStats());
+            kills.AcceptStored();
 
             Assert.Contains(nameof(kills.StoredValueText), raised);
         }

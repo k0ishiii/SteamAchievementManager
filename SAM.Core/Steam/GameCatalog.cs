@@ -118,12 +118,21 @@ namespace SAM.Core.Steam
                     var nodes = navigator.Select("/games/game");
                     while (nodes.MoveNext() == true)
                     {
+                        // Range-checked rather than cast: a cast wraps, which turned an id past
+                        // uint.MaxValue into some other, real app, and a negative one into a huge
+                        // one. Zero is not an app either.
+                        var id = nodes.Current.ValueAsLong;
+                        if (id <= 0 || id > uint.MaxValue)
+                        {
+                            continue;
+                        }
+
                         var type = nodes.Current.GetAttribute("type", "");
                         if (string.IsNullOrEmpty(type) == true)
                         {
                             type = "normal";
                         }
-                        entries.Add(new((uint)nodes.Current.ValueAsLong, type));
+                        entries.Add(new((uint)id, type));
                     }
                 }
 

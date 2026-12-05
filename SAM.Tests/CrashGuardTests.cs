@@ -7,6 +7,7 @@ using Xunit;
 namespace SAM.Tests
 {
     [Collection(WpfCollection.Name)]
+    [Trait(TestCategory.Name, TestCategory.UI)]
     public class CrashGuardTests
     {
         private readonly WpfTestFixture _Fixture;

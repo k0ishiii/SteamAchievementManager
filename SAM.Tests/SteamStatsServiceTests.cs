@@ -13,6 +13,7 @@ namespace SAM.Tests
     /// (registering a callback, wiring an event, reflecting into a private handler) works
     /// against an uninitialised client with no real Steam pipe behind it.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class SteamStatsServiceTests
     {
         private static void RaiseUserStatsReceived(SteamStatsService service, ulong gameId, int result, ulong steamIdUser = 0)

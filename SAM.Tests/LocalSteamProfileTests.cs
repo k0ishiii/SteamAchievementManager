@@ -11,6 +11,7 @@ namespace SAM.Tests
     /// <c>config/loginusers.vdf</c> (and, for the avatar, real files under
     /// <c>config/avatars</c>), since those file reads are exactly the behaviour under test.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class LocalSteamProfileTests
     {
         private sealed class TempInstall : IDisposable

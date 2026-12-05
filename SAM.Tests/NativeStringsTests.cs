@@ -11,6 +11,7 @@ namespace SAM.Tests
     /// need <c>&lt;AllowUnsafeBlocks&gt;</c>. They cover the same bounds-checking logic the
     /// pointer overloads delegate to.
     /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class NativeStringsTests
     {
         [Fact]

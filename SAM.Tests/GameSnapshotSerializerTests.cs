@@ -6,6 +6,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class GameSnapshotSerializerTests
     {
         private static GameSnapshot Sample() => new()

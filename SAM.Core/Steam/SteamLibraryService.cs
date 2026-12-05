@@ -141,7 +141,10 @@ namespace SAM.Core.Steam
 
         private void OnAppDataChanged(APITypes.AppDataChanged param)
         {
-            if (this._IsDisposed == true || param.Result == false)
+            // Not filtered on anything but disposal. Re-reading a name and a capsule address
+            // from Steam's own cache costs next to nothing, and a refresh that turns out not to
+            // be needed changes nothing on screen.
+            if (this._IsDisposed == true)
             {
                 return;
             }

@@ -17,6 +17,7 @@ namespace SAM.Tests
     /// the per-shell-folder layout the 8.0.0 and 8.1.0 archives shipped let Windows fall through
     /// to the current working directory and PATH. Nothing here starts a process.
     /// </remarks>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
     public class CompanionExecutableTests : IDisposable
     {
         private readonly string _Root;

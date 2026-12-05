@@ -4,6 +4,7 @@ using Xunit;
 
 namespace SAM.Tests
 {
+    [Trait(TestCategory.Name, TestCategory.Unit)]
     public class AchievementViewModelTests
     {
         private static AchievementDefinition Definition(
@@ -167,6 +168,22 @@ namespace SAM.Tests
 
             Assert.NotEqual("The Secret Ending", achievement.DisplayName);
             Assert.Equal("achievement:480:off.jpg", achievement.IconIdentity);
+        }
+
+        /// <summary>
+        /// UI Automation names an achievement's row by its ToString. That used the real name, so
+        /// a screen reader read out a hidden achievement the screen was still keeping hidden.
+        /// </summary>
+        [Fact]
+        public void AHiddenAchievementIsNamedForAutomationTheWayTheScreenShowsIt()
+        {
+            var definition = Definition(name: "The Secret Ending", description: "Find the hidden door", isHidden: true);
+            AchievementViewModel achievement = new(480, definition, false, null);
+
+            Assert.Equal("Hidden Achievement (locked)", achievement.ToString());
+
+            achievement.ShowSecretDetails = true;
+            Assert.Equal("The Secret Ending (locked)", achievement.ToString());
         }
 
         [Fact]

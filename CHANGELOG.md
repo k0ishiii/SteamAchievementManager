@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- SAM's own calls into Windows (`kernel32`, `user32` and `dwmapi`) load those DLLs from System32 only; .NET
+  used to look in SAM's folder first. This is defence in depth: Windows itself also trusts the folder a program
+  starts from, so SAM, like any program, belongs in a folder of its own.
+
+### Internal / Engineering
+
+- `NativeImportTests` checks that every P/Invoke is held to System32 and still binds, without calling the
+  imports that load Steam. `TESTING.md` describes the strict analyzer pass and why each remaining finding
+  stays.
+
 ## [8.3.0] - 2026-12-05
 
 A correctness release from a third audit, looking hardest at the moment between asking Steam to

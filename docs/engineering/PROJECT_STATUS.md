@@ -14,8 +14,8 @@ Single source of truth for where the project stands. Update it after every miles
 - **Build and tests (2026-12-05):** Debug and Release build with 0 warnings and 0 errors; 609 passed, 8 skipped
   (SteamReal, opt-in), 0 failed. CI runs on the x86 .NET 8 SDK.
 - **Since the release, on `master`:** the test packages (Microsoft.NET.Test.Sdk 18.12.0, xunit 2.9.3,
-  xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8). Nothing that ships changed in
-  behaviour.
+  xunit.runner.visualstudio 4.0.2) and one interop method renamed (pull request 8); SAM's calls into Windows load
+  their DLLs from System32 only (pull request 10), with two new tests, 611 in all. Unreleased.
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
@@ -34,7 +34,7 @@ Single source of truth for where the project stands. Update it after every miles
 |---|---|
 | Ownership and tooling | remote and docs point to `k0ishiii`; `CLAUDE.md`, three project skills, `CLAUDE_CODE_ENVIRONMENT.md` |
 | Project knowledge | `docs/engineering/`: status, architecture, testing, Steam integration, release process, decisions, known issues |
-| Audit and fixes | account-switch guard, reset verdict, one window per game, toolbar layout, text box padding, tab automation, accessible names, status and message wording, BinaryFormatter off, release builds without local paths, windows kept inside the work area |
+| Audit and fixes | account-switch guard, reset verdict, one window per game, toolbar layout, text box padding, tab automation, accessible names, status and message wording, BinaryFormatter off, release builds without local paths, windows kept inside the work area, Windows DLLs from System32 only |
 | Tests | categories Unit, Integration, UI, Performance, Release, SteamReal; controlled mutation checks; two timing-sensitive tests made robust against stalled CI runners |
 | CI | x86 SDK checked by `dotnet --info`; Debug and Release builds; vulnerable-package check; SteamReal excluded; actions pinned by commit |
 | Real validation | Spacewar (480) ledger in `STEAM_INTEGRATION.md`, every write undone and read back; both windows checked on screen at minimum and default sizes |

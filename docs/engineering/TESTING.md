@@ -75,6 +75,33 @@ There is no mutation tool for this x86 WPF solution (Stryker.NET was evaluated a
 
 Tests that read repository files at run time (`ReleaseMetadataTests`) need no rebuild between steps.
 
+## Strict analyzer pass
+The normal build runs .NET's default analyzers and has no warnings. Before a release, and after a change to native
+calls, disposal or networking, also run every rule:
+
+```powershell
+dotnet build SAM.sln -c Debug -p:Platform=x86 -p:AnalysisMode=All -p:GenerateDocumentationFile=true -p:EnforceCodeStyleInBuild=true -p:NoWarn=CS1591 -t:Rebuild -nologo > analyzers.log
+```
+
+Compare the log with one built from the commit before the change, by file, rule and message rather than by line
+number: a change should add nothing it cannot explain. Since pull request 10 the pass reports 535 warnings and no
+errors, all reviewed:
+- Design and style rules the code does not follow on purpose: delegate-typed events, visible fields in the Steam
+  wrapper, schema and key-value types, equality members on interop structs, catch-all handlers where a failure
+  must be reported or survived rather than end the program (callback pump, start-up, crash guard, commands,
+  cache, file and image work), naming, and suggested rewrites such as `ThrowIfNull`.
+- False positives: CA1508 in `Client` (`CreateInterface` returns null when Steam lacks the interface); CA2000 on
+  the game guard's mutex and the downloader's handler, which their owners dispose; CA2213 and CA1001 on
+  `CancellationTokenSource` and `SemaphoreSlim` fields that are cancelled but not disposed, so that work still
+  running can finish against them (neither creates a wait handle or a timer).
+- Choices: CA1305, unlock times shown in the user's own date format; CA5399, certificate revocation not checked
+  online, the .NET default: SAM downloads a public game list and public artwork, and a check would add requests
+  to the certificate authorities and one more way for downloads to fail.
+- In the tests, mostly CA2000 (objects a test lets go) and CA1307 (string comparisons without a
+  `StringComparison`); none of it ships.
+
+CA5392 stays at zero: every P/Invoke loads its DLL from System32 only, and `NativeImportTests` checks it.
+
 ## Checking on screen
 Automated UI tests cover layout, bindings, names and focus, but a change to what the user sees is also checked in
 the running app: Picker and manager at their minimum (640 and 720 pixels wide) and default sizes, both tabs.

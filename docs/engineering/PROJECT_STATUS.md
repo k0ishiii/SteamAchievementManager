@@ -35,7 +35,7 @@ Single source of truth for where the project stands. Update it after every miles
 ## Completed (2026-12 campaign)
 | Area | Result |
 |---|---|
-| Ownership and tooling | remote and docs point to `k0ishiii`; `CLAUDE.md`, three project skills, `CLAUDE_CODE_ENVIRONMENT.md` |
+| Ownership | remote and docs point to `k0ishiii` |
 | Project knowledge | `docs/engineering/`: status, architecture, testing, Steam integration, release process, decisions, known issues |
 | Audit and fixes | account-switch guard, reset verdict, one window per game, toolbar layout, text box padding, tab automation, accessible names, status and message wording, BinaryFormatter off, release builds without local paths, windows kept inside the work area, Windows DLLs from System32 only |
 | Tests | categories Unit, Integration, UI, Performance, Release, SteamReal; controlled mutation checks; two timing-sensitive tests made robust against stalled CI runners |

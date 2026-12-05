@@ -1,7 +1,7 @@
 # Release process
 
-How a SAM release is versioned, built, verified and published. The checklist version is the skill
-`.claude/skills/sam-release`. Publishing needs the owner's go-ahead for that release.
+How a SAM release is versioned, built, verified and published. Publishing needs the owner's go-ahead for that
+release.
 
 ## Version
 Semantic versioning. One version, named in:
@@ -24,8 +24,8 @@ and that no file names the build folder or the user profile. It writes:
 - `release-assets/SteamAchievementManager-<v>-win-x86.zip` and `.zip.sha256` (sha256sum format, LF);
 - `.release-work/release-notes.md`, the release notes taken from the changelog section (ignored by git).
 
-It deletes other versions' archives from `release-assets/`; the previous release's files stay in git history and
-on its GitHub release. `-PackageOnly` makes no commit, tag, push or release.
+It deletes other versions' archives from `release-assets/`, which git ignores: archives are published only as
+GitHub release assets, never committed. `-PackageOnly` makes no tag, push or release.
 
 ## Verify before publishing
 1. Extract the ZIP into a new empty folder; check that both executables start (Steam may be closed: the picker
@@ -39,22 +39,20 @@ on its GitHub release. `-PackageOnly` makes no commit, tag, push or release.
    `gh run list --workflow ci.yml --commit <sha>`. Nothing is tagged or published while it is red or running.
 
 ## Publish
-Either run `pwsh ./release.ps1` without the switch on `master` (it checks the remote, the git identity, the
-GitHub CLI account and that the tag is free, asks for `RELEASE <v>`, then makes one release commit and pushes
-it, waits for CI to pass on that commit, and only then tags it and creates the GitHub release; it requires the
-owner's GitHub no-reply address as the commit email, refuses to commit untracked screenshots, key or environment
-files and local tool settings, and checks the archive and its checksum again just before uploading), or do the
-same steps by hand when the work should land as several commits through a pull request:
-1. Branch `release/<v>` from `master`; commit in logical steps as `k0ishiii` (repo-local identity, no AI
-   co-author trailers); include the new archive and checksum.
-2. Push the branch and open a pull request into `master`; wait for CI to pass on the branch's last commit,
-   which is the commit `master` moves to and the tag names.
-3. Fast-forward `master` to the branch and push it; never force-push.
-4. `git tag -a v<v> -m "Steam Achievement Manager v<v>"` on that commit; push the tag.
-5. `gh release create v<v> <zip> <zip.sha256> --title "Steam Achievement Manager v<v>" --notes-file .release-work/release-notes.md --verify-tag --latest`.
-
-If CI fails after the script has pushed its release commit, the script stops before the tag: the commit stays
-on `master`, untagged. Fix forward with new commits, wait for CI, then tag and publish by hand (steps 4 and 5).
+The version, changelog and documents reach `master` like any other change: branch `release/<v>`, commits as
+`k0ishiii` (repo-local identity, no AI co-author trailers), a pull request, CI passing on its last commit, then
+`master` fast-forwarded to that commit and pushed, never force-pushed. Publishing commits nothing. On `master`,
+with a clean working tree:
+```powershell
+pwsh ./release.ps1
+```
+It checks the remote, the git identity (the owner's GitHub no-reply address, no AI identity), the GitHub CLI
+account, that `HEAD` is `origin/master` and that CI passed on that exact commit, and that neither the tag nor the
+release exists. It then builds, tests and verifies the package, asks for `RELEASE <v>`, creates the annotated tag
+on that commit, pushes it, checks the archive and its checksum once more, and creates the GitHub release with
+both files and the notes from the changelog, marked Latest. By hand, the last two steps are:
+1. `git tag -a v<v> -m "Steam Achievement Manager v<v>" <commit>`, then `git push origin v<v>`.
+2. `gh release create v<v> <zip> <zip.sha256> --title "Steam Achievement Manager v<v>" --notes-file .release-work/release-notes.md --verify-tag --latest`.
 
 ## After publishing
 - Download both assets from the release into a new empty folder, check the hash again, extract, start both

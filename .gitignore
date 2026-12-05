@@ -394,9 +394,9 @@ FodyWeavers.xsd
 .idea/
 *.sln.iml
 
-# release-assets/ holds the released archive and its checksum only. A folder extracted there
-# to try a package out must never end up in a release commit, as one did in v8.1.0.
-release-assets/*/
+# release.ps1 writes the archive and its checksum here. They are published as GitHub release
+# assets, never committed.
+release-assets/
 
 # Local AI assistant configuration and notes: never part of the project.
 .claude/

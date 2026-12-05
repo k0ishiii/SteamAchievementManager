@@ -243,8 +243,8 @@ This builds and tests both configurations, publishes both shells for `win-x86`, 
 after checking that the archive holds exactly the expected files, that every binary is x86 and
 stamped with the release version, that both shells ship identical shared assemblies, and that no
 file names a folder of the machine that built it.
-Without `-PackageOnly` it goes on, after an explicit confirmation, to commit, tag, push and
-create the GitHub release.
+Without `-PackageOnly`, on a `master` commit CI has passed, it tags that commit and creates the
+GitHub release after an explicit confirmation; it commits nothing.
 
 ## Project Structure
 

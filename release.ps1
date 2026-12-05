@@ -10,13 +10,15 @@
     shared assemblies identical between the two shells -- and writes the ZIP, its SHA-256
     sidecar and the release notes.
 
-    Without -PackageOnly it then shows a summary and, only after you type the confirmation
-    phrase, commits and pushes; once CI has passed on that very commit, it tags it and creates
-    the GitHub release.
+    Without -PackageOnly it publishes the commit master already has: the version, changelog and
+    documents land through a pull request first, and this script commits nothing. It requires a
+    clean working tree whose HEAD is origin/master and a CI run that passed on that commit, then,
+    only after you type the confirmation phrase, tags it and creates the GitHub release with the
+    archive and its checksum.
 
 .PARAMETER PackageOnly
-    Stop after the package has been built and verified: no identity checks, no commit, no tag,
-    no push, no GitHub release. Safe to run at any time.
+    Stop after the package has been built and verified: no identity checks, no tag, no push, no
+    GitHub release. Safe to run at any time.
 
 .EXAMPLE
     ./release.ps1 -PackageOnly
@@ -58,7 +60,7 @@ $AssetsDir = Join-Path $RepoRoot 'release-assets'
 $ZipPath = Join-Path $AssetsDir "$PackageName.zip"
 $ShaPath = "$ZipPath.sha256"
 
-# Scratch space; ignored by git, so staging everything can never sweep it into a commit.
+# Scratch space, ignored by git.
 $WorkDir = Join-Path $RepoRoot '.release-work'
 $PublishRoot = Join-Path $WorkDir 'publish'
 $PackageRoot = Join-Path $WorkDir 'package'
@@ -336,13 +338,32 @@ try {
         Write-Host "GitHub CLI account: $ghUser"
 
         Invoke-NativeChecked git @('fetch', '--tags', 'origin')
+
+        # What is released is the commit master already has; nothing is committed here.
+        if (-not [string]::IsNullOrWhiteSpace((git status --porcelain))) {
+            throw 'The working tree has changes. Land them through a pull request first.'
+        }
+        $head = (git rev-parse HEAD).Trim()
+        $remoteHead = (git rev-parse "origin/$ExpectedDefaultBranch").Trim()
+        if ($head -ne $remoteHead) {
+            throw "HEAD ($head) is not origin/$ExpectedDefaultBranch ($remoteHead)."
+        }
+        Write-Host "Commit: $head"
+
         if (-not [string]::IsNullOrWhiteSpace((git tag --list $Tag))) { throw "Local tag '$Tag' already exists." }
         if (-not [string]::IsNullOrWhiteSpace((git ls-remote --tags origin "refs/tags/$Tag"))) { throw "Remote tag '$Tag' already exists." }
 
         $null = gh release view $Tag --repo "$ExpectedGitHubOwner/$ExpectedRepoName" --json tagName 2>$null
         if ($LASTEXITCODE -eq 0) { throw "GitHub release '$Tag' already exists." }
 
-        Write-Ok "Repository, identity and tag '$Tag' are ready."
+        # The tag names only a commit CI has passed on.
+        try {
+            Wait-CiSuccess -Commit $head
+        }
+        catch {
+            throw "CI has not passed on $head, so nothing will be tagged or published: $($_.Exception.Message)"
+        }
+        Write-Ok "Repository, identity, CI and tag '$Tag' are ready."
     }
 
     # ------------------------------------------------------------
@@ -607,62 +628,22 @@ try {
     }
 
     Write-Host ''
-    Write-Host 'Git status:' -ForegroundColor Yellow
-    git status --short
-
-    Write-Host ''
-    $confirmation = Read-Host "Type 'RELEASE $Version' to commit and push, wait for CI, then tag and publish the GitHub release"
+    $confirmation = Read-Host "Type 'RELEASE $Version' to tag $head and publish the GitHub release"
     if ($confirmation -cne "RELEASE $Version") {
-        Write-Warn 'Release cancelled. No commit, tag, push or release was made.'
+        Write-Warn 'Release cancelled. No tag or release was made.'
         return
     }
 
     # ------------------------------------------------------------
-    Write-Step 'Committing, pushing and tagging'
+    Write-Step 'Tagging'
 
-    # .release-work is ignored, but ignoring only affects untracked files, and the v8.1.0
-    # release commit tracked it. Untracking whatever of it is still in the index is what lets
-    # the ignore rule take effect -- after that, staging everything cannot sweep it in again.
-    Invoke-NativeChecked git @('rm', '-r', '--cached', '--ignore-unmatch', '--quiet', '--', '.release-work')
-
-    # Staging everything would also take any new file nobody meant to publish. Those most likely
-    # to hold something private are refused outright: screenshots (SAM's show the account),
-    # environment and key files, and local tool settings. One that belongs in the release is
-    # added by hand first.
-    $risky = @(git ls-files --others --exclude-standard) | Where-Object {
-        $_ -match '\.(png|jpe?g|gif|bmp|webp|pfx|p12|pem|key)$' -or
-        $_ -match '(^|/)\.env(\.|$)' -or
-        $_ -match '(^|/)(settings\.local\.json|CLAUDE\.local\.md)$'
-    }
-    if ($risky) {
-        $risky | ForEach-Object { Write-Host "  untracked: $_" -ForegroundColor Red }
-        throw 'Untracked files that may hold private data would be swept into the release commit.'
+    # Packaging took minutes; master must still be the commit that was checked.
+    Invoke-NativeChecked git @('fetch', 'origin', $ExpectedDefaultBranch)
+    if ((git rev-parse "origin/$ExpectedDefaultBranch").Trim() -ne $head) {
+        throw "origin/$ExpectedDefaultBranch moved while packaging; nothing was tagged."
     }
 
-    Invoke-NativeChecked git @('add', '-A')
-    $staged = git diff --cached --name-only
-    if ([string]::IsNullOrWhiteSpace($staged)) { throw 'Nothing is staged for the release commit.' }
-
-    Invoke-NativeChecked git @('commit', '-m', "chore(release): release v$Version")
-    Invoke-NativeChecked git @('push', 'origin', $ExpectedDefaultBranch)
-    $releaseCommit = (git rev-parse HEAD).Trim()
-    Write-Ok "Release commit $releaseCommit pushed."
-
-    # ------------------------------------------------------------
-    Write-Step 'Waiting for CI on the release commit'
-
-    # The tag and the release name the commit CI has passed on, never one it has not seen. If CI
-    # fails, the commit stays on master untagged: fix forward, then tag and publish by hand
-    # (docs/engineering/RELEASE_PROCESS.md).
-    try {
-        Wait-CiSuccess -Commit $releaseCommit
-    }
-    catch {
-        throw "CI did not pass on $releaseCommit, so nothing was tagged or published: $($_.Exception.Message)"
-    }
-    Write-Ok "CI passed on $releaseCommit."
-
-    Invoke-NativeChecked git @('tag', '-a', $Tag, '-m', "Steam Achievement Manager v$Version")
+    Invoke-NativeChecked git @('tag', '-a', $Tag, '-m', "Steam Achievement Manager v$Version", $head)
     Invoke-NativeChecked git @('push', 'origin', $Tag)
     Write-Ok "Tag $Tag pushed."
 

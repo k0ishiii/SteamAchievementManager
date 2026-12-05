@@ -8,7 +8,7 @@ SAM.API  <-  SAM.Core  <-  SAM.UI  <-  SAM.Picker, SAM.Game        SAM.Tests -> 
 |---|---|---|
 | `SAM.API` | `steamclient.dll` loading, vtable wrappers (`Wrappers/`, `Interfaces/`), callback pump (`Client`) | contain policy |
 | `SAM.Core` | view models (`ViewModels/`), Steam services behind `ISteamStatsService` / `ISteamLibraryService`, schema and key-values parsing, disk/asset cache, HTTP downloads, snapshots, companion-executable resolution | reference WPF |
-| `SAM.UI` | dark theme (`Theme/Palette.xaml`, `Controls.xaml`, `Icons.xaml`), controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`, `ActiveAccountBadge`), image decoding cache, crash guard | hold app state |
+| `SAM.UI` | dark theme (`Theme/Palette.xaml`, `Controls.xaml`, `Icons.xaml`), `ThemedWindow` (dark frame, fit to the work area), controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`, `ActiveAccountBadge`), image decoding cache, crash guard | hold app state |
 | `SAM.Picker` | game list window; launches `SAM.Game.exe <appId>` | talk to stats |
 | `SAM.Game` | one game's achievements and statistics, one window per game (`GameInstanceGuard`); started with no argument it hands over to the picker | outlive its pipe |
 
@@ -40,3 +40,5 @@ Both shells are framework-dependent x86 executables published into one flat fold
   (`KeyboardShortcutTests`).
 - Toolbars use `ToolbarPanel`: one line while it fits, whole groups wrapped to further lines below that; nothing
   is cut off at any width a window allows (`ToolbarLayoutTests`).
+- Both shells derive from `ThemedWindow` and open centred at a set size; one that does not fit the work area of
+  its monitor is shrunk to it, never below its minimum size (`WindowPlacementTests`, DECISIONS 18).

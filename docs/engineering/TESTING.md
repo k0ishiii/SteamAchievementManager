@@ -10,7 +10,8 @@ dotnet test SAM.sln -c Debug --no-build
 dotnet test SAM.sln -c Debug --no-build --filter "Category=Unit"
 dotnet test SAM.sln -c Debug --no-build --filter "FullyQualifiedName~ToolbarLayoutTests"
 ```
-- The test host is 32-bit: it needs the **x86** .NET 8 runtime as well as the SDK.
+- The test host is 32-bit: it needs the **x86** .NET 8 runtime as well as the SDK. CI installs the x86 SDK
+  itself and fails early unless `dotnet --info` reports `win-x86` (DECISIONS 19).
 - Run tests on `SAM.sln`, not on `SAM.Tests.csproj`: only the solution maps every project to its x86 platform.
 - A running SAM window locks the assemblies in `bin\`; close it before building.
 - `release.ps1 -PackageOnly` builds and tests Debug and Release before it packages.
@@ -55,6 +56,12 @@ Run them only when the current request authorizes real Steam work, and record ea
 - Store verdicts resume on a pool thread in tests (no dispatcher): wait with `SpinWait.SpinUntil`. Cancelling can
   resume awaiting code inline, so set every flag that code reads before calling `Cancel()`.
 - Fake images must not use real CDN URLs; the image cache would download them.
+- A busy CI runner can stall a test for seconds (1.7 s has been seen). Wait for the event under test, with
+  `SpinWait.SpinUntil` on the state it produces, rather than a fixed delay. Where only time itself can be tested,
+  leave at least 2.5 s of slack and assert that the timing premise held, so a stall fails clearly instead of
+  passing or failing for the wrong reason.
+- `ThemedWindow` shrinks and re-centres a `CenterScreen` window that does not fit the work area (DECISIONS 18).
+  Windows a test parks off screen (`WindowStartupLocation.Manual`, `Left`/`Top` at -32000) are left alone.
 - XML, XAML and props comments must not contain two hyphens in a row: MSBuild and `release.ps1` fail to parse
   them.
 

@@ -47,3 +47,16 @@ Short records of choices that are easy to second-guess later. Newest last.
     (`PathMap` in `Directory.Build.props`); `release.ps1` refuses a package with the build folder or the user
     profile in any file, as 8-bit or UTF-16 text. Before this every shipped assembly named the folder it was
     built in, under the builder's user profile.
+18. **A centred window that does not fit is shrunk, not left to Windows** (8.3.0). WPF centres a `CenterScreen`
+    window on the work area of the monitor under the mouse without checking its size, so on a small or highly
+    scaled display the title bar opened above the screen. `ThemedWindow` shrinks such a window to the work area,
+    never below its minimum size, and centres it again, before it is first shown. Windows placed by hand or
+    sized to content are left alone: the tests park windows off screen on purpose.
+19. **CI builds and tests on the x86 SDK** (8.3.0). The test host loads both shells, so it must be 32-bit. The
+    job installs only the x86 .NET 8 SDK, first on `PATH`, and fails when `dotnet --info` does not report
+    `win-x86`, rather than relying on an x86 runtime the runner image happens to carry.
+20. **Actions limited to GitHub-owned actions; SHA pinning not enforced by policy** (2026-12-05). The workflows
+    use only `actions/*` and `github/codeql-action`, each pinned to a commit. Requiring SHA pinning in the
+    repository's Actions policy could stop Dependabot's own update job, which runs `github/dependabot-action@main`,
+    a branch rather than a commit; GitHub does not document whether that job is exempt. To undo the limit:
+    `gh api -X PUT repos/k0ishiii/SteamAchievementManager/actions/permissions -F enabled=true -f allowed_actions=all`.

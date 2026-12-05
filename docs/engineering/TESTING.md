@@ -91,7 +91,7 @@ dotnet build SAM.sln -c Debug -p:Platform=x86 -p:AnalysisMode=All -p:GenerateDoc
 ```
 
 Compare the log with one built from the commit before the change, by file, rule and message rather than by line
-number: a change should add nothing it cannot explain. Since pull request 10 the pass reports 535 warnings and no
+number: a change should add nothing it cannot explain. Since pull request 11 the pass reports 536 warnings and no
 errors, all reviewed:
 - Design and style rules the code does not follow on purpose: delegate-typed events, visible fields in the Steam
   wrapper, schema and key-value types, equality members on interop structs, catch-all handlers where a failure

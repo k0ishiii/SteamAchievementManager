@@ -7,7 +7,7 @@ Single source of truth for where the project stands. Update it after every miles
 - **Commit identity:** repo-local `k0ishiii <252563615+k0ishiii@users.noreply.github.com>`. No AI
   co-author trailers, no AI collaborators.
 - **Build/tests (2026-12-05, Debug and Release):** 0 warnings, 0 errors; 605 passed, 8 skipped (SteamReal, opt-in), 0 failed.
-  The SteamReal tests were run on request against Spacewar (480) and passed (the reset test on 2026-12-05); the
+  The SteamReal tests were run on request against Spacewar (480) and passed (the reset test on 2026-12-04, with the others); the
   integer-statistic round trip had nothing to change there, as every Spacewar statistic is increment-only.
 
 ## 2026-12 campaign (ownership, tooling, real validation, release)

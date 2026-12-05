@@ -19,6 +19,7 @@ namespace SAM.Tests
     /// a URL ACL reservation or elevation for its prefix on Windows, which a plain loopback TCP
     /// socket on an OS-assigned port does not.
     /// </remarks>
+    [Collection(TimingCollection.Name)]
     [Trait(TestCategory.Name, TestCategory.Integration)]
     public class HttpDownloaderTests
     {

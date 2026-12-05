@@ -11,7 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 A correctness release from a third audit, looking hardest at the moment between asking Steam to
 store and Steam answering, then checked against the real Steam client and on screen. Every defect
-below was reproduced by a test before it was fixed; the suite grew from 519 to 605 tests.
+below was reproduced by a test before it was fixed; the suite grew from 519 to 609 tests.
 
 ### Fixed
 
@@ -92,6 +92,10 @@ below was reproduced by a test before it was fixed; the suite grew from 519 to 6
   such an entry is now skipped.
 - **The cache clean-up could delete a download that was being written** at that moment, so it
   was not cached.
+- **A window larger than the screen opened partly off it.** Both windows open centred at a set
+  size, and on a small or highly scaled display (a 1080p screen at 150 % leaves about 1280 by
+  688) the title bar ended up above the top of the screen, out of reach. A window that does not
+  fit is now shrunk to the work area of its screen, never below its minimum size, and centred.
 
 ### Changed
 
@@ -139,6 +143,12 @@ below was reproduced by a test before it was fixed; the suite grew from 519 to 6
   environment files or local tool settings, requires the GitHub no-reply address as the commit
   email, and checks the archive again just before uploading it.
 - Engineering notes for maintainers are in `docs/engineering/`.
+- CI builds and tests on the x86 .NET 8 SDK. It used to ask its setup action for an x86 runtime
+  through an input that version ignores, so the 32-bit test host ran on whatever x86 .NET the
+  runner image happened to carry.
+- Two timing-sensitive tests no longer depend on the runner keeping time: a busy CI runner
+  stalled one for 1.7 s. The gradual-store cancellation test waits for the first item's verdict
+  instead of a fixed delay, and the slow-download test leaves a wide margin and checks it held.
 
 - `UserStatsReceived` reads the account's steam id from offset 12. 8.2.0 moved it to 16 on the
   reasoning that a 64-bit value is 8-aligned, but Steam declares `CSteamID` with 1-byte packing;
@@ -451,7 +461,9 @@ changed.
 - **Snapshot Export/Import**: Export and restore achievements/statistics state to/from JSON
   or CSV backup files.
 
-## [7.1.2] - UX Polish, Keyboard Shortcuts & Accessibility Pass
+## [7.1.2] - 2026-08-28
+
+UX polish, keyboard shortcuts and accessibility pass.
 
 ### Added
 
@@ -493,7 +505,9 @@ changed.
 - `VirtualizingWrapPanel.SetHorizontalOffset` is now documented to explain why its
   parameter is intentionally ignored, rather than reading as an oversight.
 
-## [7.1.1] - Performance Offloading & Cache Resilience
+## [7.1.1] - 2026-08-28
+
+Performance offloading and cache resilience.
 
 ### Added
 
@@ -517,7 +531,9 @@ changed.
   models by id and updates them in place, rather than rebuilding the achievement and
   statistic lists from scratch on every reload.
 
-## [7.1.0] - Critical Data Safety & Parser Hardening
+## [7.1.0] - 2026-08-28
+
+Data safety and parser hardening.
 
 ### Fixed
 
@@ -532,12 +548,14 @@ changed.
 - The Steam callback pump now runs at input priority, so it stays responsive rather than
   being starved by lower-priority work.
 
-## [7.0.0] - Complete .NET 8 / WPF Architecture Rewrite
+## [7.0.0] - 2026-08-28
+
+A rewrite of the upstream project on .NET 8 and WPF.
 
 ### Added
 
-- Full rewrite onto .NET 8 and C# 12, replacing the legacy WinForms / .NET Framework 3.5
-  codebase.
+- Full rewrite onto .NET 8 and C# 12, replacing the upstream WinForms / .NET Framework 4.8
+  codebase (gibbed's Steam Achievement Manager 7.0).
 - Clean MVVM separation across six projects: `SAM.API`, `SAM.Core`, `SAM.UI`,
   `SAM.Picker`, `SAM.Game`, and `SAM.Tests`.
 - Native interop with Steam's 32-bit `steamclient.dll` matching its `ThisCall` calling

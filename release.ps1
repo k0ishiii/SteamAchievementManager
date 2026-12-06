@@ -416,8 +416,12 @@ try {
     $pickerPublishDir = Join-Path $PublishRoot 'SAM.Picker'
     $gamePublishDir = Join-Path $PublishRoot 'SAM.Game'
 
-    Invoke-NativeChecked dotnet @('publish', $PickerProject, '-c', 'Release', '-p:Platform=x86', '-r', 'win-x86', '--no-self-contained', '-o', $pickerPublishDir, '--nologo')
-    Invoke-NativeChecked dotnet @('publish', $GameProject, '-c', 'Release', '-p:Platform=x86', '-r', 'win-x86', '--no-self-contained', '-o', $gamePublishDir, '--nologo')
+    # ReadyToRun: SAM's own assemblies ship precompiled, so a start no longer JIT-compiles them
+    # first (DECISIONS 23). The runtime still JIT-compiles anything the precompiled code cannot
+    # serve, so this changes how fast a start is, never what it does.
+    $publishOptions = @('-c', 'Release', '-p:Platform=x86', '-r', 'win-x86', '--no-self-contained', '-p:PublishReadyToRun=true', '--nologo')
+    Invoke-NativeChecked dotnet (@('publish', $PickerProject, '-o', $pickerPublishDir) + $publishOptions)
+    Invoke-NativeChecked dotnet (@('publish', $GameProject, '-o', $gamePublishDir) + $publishOptions)
 
     Assert-PathExists (Join-Path $pickerPublishDir 'SAM.Picker.exe') 'Published SAM.Picker.exe'
     Assert-PathExists (Join-Path $gamePublishDir 'SAM.Game.exe') 'Published SAM.Game.exe'

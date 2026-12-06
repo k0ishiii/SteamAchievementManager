@@ -73,3 +73,12 @@ Short records of choices that are easy to second-guess later. Newest last.
     image of at most 256 x 256 is held in memory. Interface `SteamFriends017` (SDK 1.61) is optional: without
     it the badge shows the SteamID64. The signed-in account is re-read every second, and a change seen twice
     in a row takes both windows offline, since every value on screen belongs to the first account.
+23. **The release package is precompiled, and tiered PGO is off** (9.0.0). `release.ps1` publishes both shells
+    with ReadyToRun, so a start no longer JIT-compiles SAM's own code first. Measured over 10 starts each,
+    alternating with the same build without it: the picker spent 544 ms compiling before its list was ready
+    instead of 743, and 1.99 s of CPU instead of 2.19; the game's list was ready 45 ms sooner. Tiered PGO
+    (`<TieredPGO>false</TieredPGO>` in both shells) instruments the busiest methods and compiles them a second
+    time, which pays off in processes that run for hours. In the three seconds after the picker's list
+    appeared it cost 0.55 s of CPU (2.86 against 2.31 s) and 7 MB of working set (121.8 against 114.8 MB),
+    and the list appeared no sooner with it: the median difference between paired starts was 10 ms. Neither
+    setting changes what SAM does. Only the published package is precompiled, not the builds the tests use.

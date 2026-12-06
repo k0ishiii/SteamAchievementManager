@@ -12,6 +12,11 @@
     <UseWPF>true</UseWPF>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- Tiered PGO instruments hot methods and compiles them a second time, which pays off in
+         long-running processes. Here it cost about half a second of CPU in the seconds after the
+         picker's list appeared, and several megabytes, for no change in how fast anything
+         appeared (DECISIONS 23). -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x86' ">
     <OutputPath>..\bin\</OutputPath>

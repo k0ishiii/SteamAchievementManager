@@ -31,18 +31,9 @@ namespace SAM.Core.Steam
     /// As with <see cref="ISteamLibraryService"/>, every member belongs to the thread that
     /// opened the Steam pipe.
     /// </remarks>
-    public interface ISteamStatsService : IDisposable
+    public interface ISteamStatsService : ISteamAccountSource, IDisposable
     {
         uint AppId { get; }
-
-        /// <summary>
-        /// Whether Steam was still answering as of the last callback pump. Once this goes
-        /// false it stays false: the pipe cannot be re-established without restarting.
-        /// </summary>
-        bool IsConnected { get; }
-
-        /// <summary>Raised once when the Steam pipe stops answering.</summary>
-        event Action Disconnected;
 
         string AppName { get; }
 
@@ -110,36 +101,5 @@ namespace SAM.Core.Steam
         /// has completed for this app, or for an unrecognised achievement id.
         /// </summary>
         bool TryGetGlobalAchievementPercentage(string id, out double percentage);
-
-        /// <summary>
-        /// The SteamID64 of the account Steam was signed in to when this service was created.
-        /// </summary>
-        ulong ActiveSteamId { get; }
-
-        /// <summary>
-        /// The SteamID64 Steam is signed in to right now, asked afresh, or 0 when it cannot be
-        /// read. Compared with <see cref="ActiveSteamId"/> before a write, so a write never goes to
-        /// a different account from the one on screen.
-        /// </summary>
-        ulong CurrentSteamId { get; }
-
-        /// <summary>
-        /// The currently signed-in account's persona name, or <see langword="null"/> when it
-        /// could not be determined. See <see cref="LocalSteamProfile"/> for how this is
-        /// obtained and why.
-        /// </summary>
-        string ActivePersonaName { get; }
-
-        /// <summary>
-        /// Path to the currently signed-in account's locally-cached avatar image, or
-        /// <see langword="null"/> when none was found.
-        /// </summary>
-        string ActiveAvatarFilePath { get; }
-
-        /// <summary>
-        /// CDN address to download the avatar from when nothing local resolved, or
-        /// <see langword="null"/> when no avatar hash is known at all.
-        /// </summary>
-        Uri ActiveAvatarFallbackUri { get; }
     }
 }

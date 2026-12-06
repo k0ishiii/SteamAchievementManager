@@ -193,10 +193,10 @@
                 <!-- account -->
                 <controls:ActiveAccountBadge Grid.Column="1"
                                               VerticalAlignment="Center"
-                                              DisplayName="{Binding ActiveAccountDisplayName}"
-                                              SteamIdText="{Binding ActiveSteamIdText}"
-                                              AvatarFilePath="{Binding ActiveAvatarFilePath}"
-                                              AvatarFallbackUri="{Binding ActiveAvatarFallbackUri}" />
+                                              DisplayName="{Binding Account.DisplayName}"
+                                              Description="{Binding Account.Description}"
+                                              NeedsAttention="{Binding Account.NeedsAttention}"
+                                              Avatar="{Binding Account.Avatar}" />
             </Grid>
         </Border>
 

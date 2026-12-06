@@ -22,7 +22,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -232,7 +231,13 @@ namespace SAM.Core.ViewModels
             this._Steam.UserStatsReceived += this.OnUserStatsReceived;
             this._Steam.UserStatsStored += this.OnUserStatsStored;
             this._Steam.Disconnected += this.OnSteamDisconnected;
+
+            this.Account = new(steam);
+            this.Account.AccountChanged += this.OnAccountChanged;
         }
+
+        /// <summary>The signed-in Steam account, as the account badge shows it.</summary>
+        public SteamAccountViewModel Account { get; }
 
         /// <summary>
         /// Every command here ends in a write to the Steam pipe, so they all share one gate:
@@ -629,25 +634,8 @@ namespace SAM.Core.ViewModels
         /// <summary>Why Steam can no longer be reached, for the banner shown once it cannot.</summary>
         public string DisconnectedMessage => this._OfflineMessage;
 
-        /// <summary>The SteamID64 of the currently signed-in Steam account.</summary>
+        /// <summary>The SteamID64 of the account Steam was signed in to when this window opened.</summary>
         public ulong ActiveSteamId => this._Steam.ActiveSteamId;
-
-        /// <summary>Formatted twin of <see cref="ActiveSteamId"/>, for direct display.</summary>
-        public string ActiveSteamIdText => this.ActiveSteamId.ToString(CultureInfo.InvariantCulture);
-
-        /// <summary>The currently signed-in account's persona name, or null if unknown.</summary>
-        public string ActivePersonaName => this._Steam.ActivePersonaName;
-
-        /// <summary>The persona name when known, otherwise the SteamID64 -- the badge always has something to show.</summary>
-        public string ActiveAccountDisplayName => string.IsNullOrEmpty(this.ActivePersonaName) == false
-            ? this.ActivePersonaName
-            : this.ActiveSteamIdText;
-
-        /// <summary>Path to the currently signed-in account's locally-cached avatar image, or null.</summary>
-        public string ActiveAvatarFilePath => this._Steam.ActiveAvatarFilePath;
-
-        /// <summary>CDN address to try when no local avatar file resolved.</summary>
-        public Uri ActiveAvatarFallbackUri => this._Steam.ActiveAvatarFallbackUri;
 
         /// <summary>Asks Steam for the current stats. The reply arrives on a callback.</summary>
         public void BeginLoad()
@@ -666,11 +654,22 @@ namespace SAM.Core.ViewModels
         public void RunCallbacks()
         {
             this._Steam.RunCallbacks();
+            this.Account.Poll();
         }
 
         private void OnSteamDisconnected()
         {
             this.GoOffline(_DisconnectedMessage);
+        }
+
+        /// <summary>
+        /// Seen by the account badge's own check, between writes. The check before each write
+        /// (<see cref="ConfirmSameAccount"/>) stays: it is the one that guarantees no write reaches
+        /// another account.
+        /// </summary>
+        private void OnAccountChanged()
+        {
+            this.GoOffline(_AccountChangedMessage);
         }
 
         /// <summary>
@@ -771,6 +770,8 @@ namespace SAM.Core.ViewModels
             this._Steam.UserStatsReceived -= this.OnUserStatsReceived;
             this._Steam.UserStatsStored -= this.OnUserStatsStored;
             this._Steam.Disconnected -= this.OnSteamDisconnected;
+            this.Account.AccountChanged -= this.OnAccountChanged;
+            this.Account.Dispose();
 
             // A store still waiting on Steam's verdict is abandoned rather than completed:
             // nothing on the way out may claim a persistence this view model never had

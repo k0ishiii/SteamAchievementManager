@@ -38,6 +38,7 @@ namespace SAM.Core.Steam
 
         private readonly Client _Client;
         private readonly APICallbacks.AppDataChanged _AppDataChangedCallback;
+        private readonly SteamAccountReads _Account;
 
         /// <summary>
         /// Set once <see cref="Dispose"/> has run. Every outbound member reads this before it
@@ -61,14 +62,7 @@ namespace SAM.Core.Steam
 
             this._Client.Disconnected += this.OnDisconnected;
 
-            // SteamUser is only null against a Client that never completed Initialize, which
-            // production never constructs a service from -- guarded anyway, on the same
-            // reasoning as the equivalent guard in SteamStatsService.
-            var installPath = API.Steam.GetInstallPath();
-            this.ActiveSteamId = this._Client.SteamUser?.GetSteamId() ?? 0;
-            this.ActivePersonaName = LocalSteamProfile.GetPersonaName(installPath, this.ActiveSteamId);
-            this.ActiveAvatarFilePath = LocalSteamProfile.GetAvatarFilePath(installPath, this.ActiveSteamId);
-            this.ActiveAvatarFallbackUri = LocalSteamProfile.GetAvatarCdnUri(installPath, this.ActiveSteamId);
+            this._Account = new(client);
         }
 
         public event Action<uint> AppDataChanged;
@@ -77,13 +71,27 @@ namespace SAM.Core.Steam
 
         public bool IsConnected => this._IsDisposed == false && this._Client.IsConnected;
 
-        public ulong ActiveSteamId { get; }
+        public ulong ActiveSteamId => this._Account.ActiveSteamId;
 
-        public string ActivePersonaName { get; }
+        public ulong CurrentSteamId => this._Account.CurrentSteamId;
 
-        public string ActiveAvatarFilePath { get; }
+        public bool CanReadProfile => this._Account.CanReadProfile;
 
-        public Uri ActiveAvatarFallbackUri { get; }
+        public event Action<ulong, int> PersonaStateChanged
+        {
+            add => this._Account.PersonaStateChanged += value;
+            remove => this._Account.PersonaStateChanged -= value;
+        }
+
+        public event Action<ulong> AvatarLoaded
+        {
+            add => this._Account.AvatarLoaded += value;
+            remove => this._Account.AvatarLoaded -= value;
+        }
+
+        public string GetPersonaName() => this._Account.GetPersonaName();
+
+        public AvatarRead ReadAvatar(ulong steamId) => this._Account.ReadAvatar(steamId);
 
         public string CurrentLanguage => this._IsDisposed == true
             ? null
@@ -178,6 +186,7 @@ namespace SAM.Core.Steam
             this._AppDataChangedCallback.OnRun -= this.OnAppDataChanged;
             this._Client.Disconnected -= this.OnDisconnected;
             this._Client.UnregisterCallback(this._AppDataChangedCallback);
+            this._Account.Dispose();
         }
     }
 }

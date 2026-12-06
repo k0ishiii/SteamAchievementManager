@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using SAM.Core.Snapshots;
+using SAM.Core.Steam;
 using SAM.Core.Steam.Schema;
 using SAM.Core.ViewModels;
 using Xunit;
@@ -1910,43 +1911,55 @@ namespace SAM.Tests
         // ============================ active account ============================
 
         [Fact]
-        public void ActiveAccountPropertiesAreReadThroughFromTheSteamService()
+        public void TheBadgeShowsSteamsPersonaNameAndAvatarForTheAccountTheWindowOpenedWith()
         {
-            FakeStats steam = new()
+            var avatar = FakeSteamAccount.TestAvatar(FakeSteamAccount.DefaultSteamId);
+            FakeStats steam = new() { InstallPath = null, PersonaName = "Alice", AvatarReader = _ => AvatarRead.Of(avatar) };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+
+            Assert.Equal(FakeSteamAccount.DefaultSteamId, manager.ActiveSteamId);
+            Assert.Equal(SteamAccountState.Ready, manager.Account.State);
+            Assert.Equal("Alice", manager.Account.DisplayName);
+            Assert.Same(avatar, manager.Account.Avatar);
+        }
+
+        /// <summary>
+        /// The check before each write already refuses a write to another account; the badge's own check
+        /// also catches a switch between writes, so the window says so before the user edits anything.
+        /// </summary>
+        [Fact]
+        public void AnAccountSwitchSeenByTheBadgeBetweenWritesTakesTheWindowOffline()
+        {
+            FakeStats steam = new() { InstallPath = null };
+            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+            manager.Load(BuildSchema(steam));
+
+            steam.SignedInSteamId = FakeSteamAccount.DefaultSteamId + 1;
+            for (var i = 0; i < SteamAccountViewModel.PollInterval * 2; i++)
             {
-                InstallPath = null,
-                ActiveSteamId = 76561197960287930UL,
-                ActivePersonaName = "Alice",
-                ActiveAvatarFilePath = @"C:\Steam\config\avatars\abc123hash_full.jpg",
-            };
-            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
+                manager.RunCallbacks();
+            }
 
-            Assert.Equal(76561197960287930UL, manager.ActiveSteamId);
-            Assert.Equal("76561197960287930", manager.ActiveSteamIdText);
-            Assert.Equal("Alice", manager.ActivePersonaName);
-            Assert.Equal("Alice", manager.ActiveAccountDisplayName);
-            Assert.Equal(@"C:\Steam\config\avatars\abc123hash_full.jpg", manager.ActiveAvatarFilePath);
+            Assert.Equal(SteamAccountState.AccountChanged, manager.Account.State);
+            Assert.Null(manager.Account.Avatar);
+            Assert.False(manager.IsSteamConnected);
+            Assert.Equal(AchievementManagerViewModel._AccountChangedMessage, manager.DisconnectedMessage);
+            Assert.False(manager.StoreCommand.CanExecute(null));
         }
 
         [Fact]
-        public void ActiveAvatarFilePathIsNullWhenNoAvatarWasFound()
+        public void ADisconnectClearsTheBadgeAsWellAsTheWindow()
         {
-            FakeStats steam = new() { InstallPath = null, ActiveAvatarFilePath = null };
+            var avatar = FakeSteamAccount.TestAvatar(FakeSteamAccount.DefaultSteamId);
+            FakeStats steam = new() { InstallPath = null, AvatarReader = _ => AvatarRead.Of(avatar) };
             AchievementManagerViewModel manager = new(steam, new FakeDialogService());
 
-            Assert.Null(manager.ActiveAvatarFilePath);
+            steam.SimulateDisconnect();
+
+            Assert.Equal(SteamAccountState.Disconnected, manager.Account.State);
+            Assert.Null(manager.Account.Avatar);
+            Assert.False(manager.IsSteamConnected);
         }
-
-        [Fact]
-        public void ActiveAccountDisplayNameFallsBackToTheSteamIdWhenThePersonaNameIsUnknown()
-        {
-            FakeStats steam = new() { InstallPath = null, ActiveSteamId = 76561197960287930UL, ActivePersonaName = null };
-            AchievementManagerViewModel manager = new(steam, new FakeDialogService());
-
-            Assert.Null(manager.ActivePersonaName);
-            Assert.Equal("76561197960287930", manager.ActiveAccountDisplayName);
-        }
-
         [Fact]
         public void AGameWithNoAchievementsSaysThatRatherThanBlamingTheSearch()
         {

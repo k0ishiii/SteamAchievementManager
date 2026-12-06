@@ -372,10 +372,10 @@
 
                 <!-- account + more actions -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0">
-                    <controls:ActiveAccountBadge DisplayName="{Binding ActiveAccountDisplayName}"
-                                                  SteamIdText="{Binding ActiveSteamIdText}"
-                                                  AvatarFilePath="{Binding ActiveAvatarFilePath}"
-                                                  AvatarFallbackUri="{Binding ActiveAvatarFallbackUri}" />
+                    <controls:ActiveAccountBadge DisplayName="{Binding Account.DisplayName}"
+                                                  Description="{Binding Account.Description}"
+                                                  NeedsAttention="{Binding Account.NeedsAttention}"
+                                                  Avatar="{Binding Account.Avatar}" />
                     <Button x:Name="_MoreActionsButton"
                             Margin="8,0,0,0"
                             Style="{StaticResource Button.Ghost}"

@@ -32,19 +32,10 @@ namespace SAM.Core.Steam
     /// Every member here is expected to be called from that thread; the view models honour
     /// that by never touching a service from a background continuation.
     /// </remarks>
-    public interface ISteamLibraryService : IDisposable
+    public interface ISteamLibraryService : ISteamAccountSource, IDisposable
     {
         /// <summary>The language Steam is currently running games in, e.g. "english".</summary>
         string CurrentLanguage { get; }
-
-        /// <summary>
-        /// Whether Steam was still answering as of the last callback pump. Once this goes
-        /// false it stays false: the pipe cannot be re-established without restarting.
-        /// </summary>
-        bool IsConnected { get; }
-
-        /// <summary>Raised once when the Steam pipe stops answering.</summary>
-        event Action Disconnected;
 
         bool OwnsApp(uint appId);
 
@@ -56,30 +47,10 @@ namespace SAM.Core.Steam
         /// </summary>
         string GetCapsuleUrl(uint appId);
 
-        /// <summary>Pumps pending Steam callbacks. Raises <see cref="AppDataChanged"/>.</summary>
+        /// <summary>
+        /// Pumps pending Steam callbacks. Raises <see cref="AppDataChanged"/> and the account events.
+        /// </summary>
         void RunCallbacks();
-
-        /// <summary>The SteamID64 of the currently signed-in Steam account.</summary>
-        ulong ActiveSteamId { get; }
-
-        /// <summary>
-        /// The currently signed-in account's persona name, or <see langword="null"/> when it
-        /// could not be determined. See <see cref="LocalSteamProfile"/> for how this is
-        /// obtained and why.
-        /// </summary>
-        string ActivePersonaName { get; }
-
-        /// <summary>
-        /// Path to the currently signed-in account's locally-cached avatar image, or
-        /// <see langword="null"/> when none was found.
-        /// </summary>
-        string ActiveAvatarFilePath { get; }
-
-        /// <summary>
-        /// CDN address to download the avatar from when nothing local resolved, or
-        /// <see langword="null"/> when no avatar hash is known at all.
-        /// </summary>
-        Uri ActiveAvatarFallbackUri { get; }
 
         /// <summary>
         /// Raised with the app id whose metadata Steam has just filled in. Artwork and names

@@ -36,6 +36,7 @@ namespace SAM.Core.Steam
         private readonly uint _AppId;
         private readonly APICallbacks.UserStatsReceived _UserStatsReceivedCallback;
         private readonly APICallbacks.UserStatsStored _UserStatsStoredCallback;
+        private readonly SteamAccountReads _Account;
 
         /// <summary>
         /// Set once <see cref="Dispose"/> has run. Every outbound member reads this before it
@@ -66,15 +67,11 @@ namespace SAM.Core.Steam
 
             this._Client.Disconnected += this.OnDisconnected;
 
-            // SteamUser is only null against a Client that never completed Initialize, which
-            // production never constructs a service from -- but several tests deliberately
-            // exercise this class against exactly that, so the guard is real, not decorative.
-            var installPath = API.Steam.GetInstallPath();
-            this.InstallPath = installPath;
-            this.ActiveSteamId = this._Client.SteamUser?.GetSteamId() ?? 0;
-            this.ActivePersonaName = LocalSteamProfile.GetPersonaName(installPath, this.ActiveSteamId);
-            this.ActiveAvatarFilePath = LocalSteamProfile.GetAvatarFilePath(installPath, this.ActiveSteamId);
-            this.ActiveAvatarFallbackUri = LocalSteamProfile.GetAvatarCdnUri(installPath, this.ActiveSteamId);
+            this.InstallPath = API.Steam.GetInstallPath();
+
+            // Tolerates a Client that never completed Initialize: several tests deliberately
+            // exercise this class against exactly that.
+            this._Account = new(client);
         }
 
         public event Action<int> UserStatsReceived;
@@ -85,17 +82,27 @@ namespace SAM.Core.Steam
 
         public bool IsConnected => this._IsDisposed == false && this._Client.IsConnected;
 
-        public ulong ActiveSteamId { get; }
+        public ulong ActiveSteamId => this._Account.ActiveSteamId;
 
-        public ulong CurrentSteamId => this._IsDisposed == true
-            ? 0
-            : this._Client.SteamUser?.GetSteamId() ?? 0;
+        public ulong CurrentSteamId => this._Account.CurrentSteamId;
 
-        public string ActivePersonaName { get; }
+        public bool CanReadProfile => this._Account.CanReadProfile;
 
-        public string ActiveAvatarFilePath { get; }
+        public event Action<ulong, int> PersonaStateChanged
+        {
+            add => this._Account.PersonaStateChanged += value;
+            remove => this._Account.PersonaStateChanged -= value;
+        }
 
-        public Uri ActiveAvatarFallbackUri { get; }
+        public event Action<ulong> AvatarLoaded
+        {
+            add => this._Account.AvatarLoaded += value;
+            remove => this._Account.AvatarLoaded -= value;
+        }
+
+        public string GetPersonaName() => this._Account.GetPersonaName();
+
+        public AvatarRead ReadAvatar(ulong steamId) => this._Account.ReadAvatar(steamId);
 
         public uint AppId => this._AppId;
 
@@ -293,6 +300,7 @@ namespace SAM.Core.Steam
             this._Client.Disconnected -= this.OnDisconnected;
             this._Client.UnregisterCallback(this._UserStatsReceivedCallback);
             this._Client.UnregisterCallback(this._UserStatsStoredCallback);
+            this._Account.Dispose();
         }
     }
 }

@@ -918,8 +918,9 @@
 
     <!-- ============================ active account badge ============================ -->
 
-    <!-- Names the Steam account SAM is talking to. Deliberately quiet: a bordered chip that
-         reads at a glance without competing with the primary actions beside it. -->
+    <!-- Names the Steam account SAM is talking to, with that account's own avatar. Deliberately
+         quiet: a bordered chip that reads at a glance without competing with the primary actions
+         beside it. The SteamID64 and the state are in the tooltip, not on screen. -->
     <Style TargetType="{x:Type controls:ActiveAccountBadge}">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
@@ -929,41 +930,53 @@
                             BorderBrush="{StaticResource Brush.Border.Subtle}"
                             BorderThickness="1"
                             CornerRadius="{StaticResource Radius.Large}"
-                            Padding="7,5"
+                            Padding="4,4,10,4"
                             SnapsToDevicePixels="True"
-                            ToolTip="{Binding DisplayName, RelativeSource={RelativeSource TemplatedParent}}">
+                            ToolTip="{Binding Description, RelativeSource={RelativeSource TemplatedParent}}"
+                            AutomationProperties.HelpText="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue=''}">
                         <StackPanel Orientation="Horizontal">
                             <!-- Real circle geometry, not a CornerRadius approximation, so the
                                  1px outline and the avatar clip both land exactly on it. -->
-                            <Grid Width="21" Height="21">
+                            <Grid Width="22" Height="22">
                                 <Ellipse Fill="{StaticResource Brush.Bg.Input}"
                                          Stroke="{StaticResource Brush.Border.Subtle}"
                                          StrokeThickness="1" />
-                                <Grid Width="19" Height="19">
+                                <Grid Width="20" Height="20">
                                     <Grid.Clip>
-                                        <EllipseGeometry Center="9.5,9.5" RadiusX="9.5" RadiusY="9.5" />
+                                        <EllipseGeometry Center="10,10" RadiusX="10" RadiusY="10" />
                                     </Grid.Clip>
                                     <!-- Shows through on its own whenever there is no avatar
                                          image on top of it: no Visibility wiring needed. -->
-                                    <Path Style="{StaticResource Icon.Stroked}"
+                                    <Path x:Name="GlyphPath"
+                                          Style="{StaticResource Icon.Stroked}"
                                           Width="11" Height="11"
                                           Data="{StaticResource Icon.User}"
                                           Stroke="{StaticResource Brush.Text.Muted}" />
+                                    <!-- Steam's 64 pixel avatar, scaled down with high-quality
+                                         filtering so it stays smooth at any display scale. -->
                                     <Image Source="{TemplateBinding AvatarImageSource}"
-                                           Stretch="UniformToFill" />
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
                                 </Grid>
                             </Grid>
-                            <StackPanel Margin="8,0,2,0" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource Text.Label}"
-                                           Text="{TemplateBinding DisplayName}"
-                                           MaxWidth="160"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Style="{StaticResource Text.Mono}"
-                                           Margin="0,1,0,0"
-                                           Text="{TemplateBinding SteamIdText}" />
-                            </StackPanel>
+                            <TextBlock x:Name="NameText"
+                                       Style="{StaticResource Text.Label}"
+                                       Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource Brush.Text.Secondary}"
+                                       Text="{TemplateBinding DisplayName}"
+                                       MaxWidth="180"
+                                       TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Border>
+                    <ControlTemplate.Triggers>
+                        <!-- Signed out, another account, or no Steam: said in the warning colour,
+                             not by colour alone, since the name itself says which. -->
+                        <Trigger Property="NeedsAttention" Value="True">
+                            <Setter TargetName="NameText" Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                            <Setter TargetName="GlyphPath" Property="Stroke" Value="{StaticResource Brush.Warning}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

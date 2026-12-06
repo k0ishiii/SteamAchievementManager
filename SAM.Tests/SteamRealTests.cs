@@ -7,6 +7,7 @@ using System.Threading;
 using SAM.API;
 using SAM.Core.Steam;
 using SAM.Core.Steam.Schema;
+using SAM.Core.ViewModels;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -81,6 +82,33 @@ namespace SAM.Tests
             Assert.NotNull(seen);
             Assert.Equal(_ResultOk, seen.Value.Result);
             Assert.Equal(session.Stats.ActiveSteamId, seen.Value.SteamIdUser);
+        }
+
+        /// <summary>
+        /// The badge's account as the badge reads it, from Steam's own SteamFriends017 and SteamUtils005: a
+        /// persona name, and a 64 x 64 avatar that belongs to the account the session opened with. Read only.
+        /// Prints states and sizes, never the name or the SteamID64.
+        /// </summary>
+        [SteamRealFact]
+        public void TheBadgeShowsTheSignedInAccountsOwnNameAndAvatar()
+        {
+            using var session = new Session();
+            Assert.True(session.Stats.CanReadProfile, "This Steam client does not provide SteamFriends017.");
+
+            using SteamAccountViewModel account = new(session.Stats);
+            session.PumpUntil(() =>
+            {
+                account.Poll();
+                return account.State != SteamAccountState.Loading;
+            });
+
+            this._Output.WriteLine($"state {account.State}; name present: {string.IsNullOrEmpty(account.PersonaName) == false}; avatar: {account.Avatar?.Width}x{account.Avatar?.Height}, owner is the signed-in account: {account.Avatar?.SteamId == session.Stats.CurrentSteamId}");
+            Assert.Equal(SteamAccountState.Ready, account.State);
+            Assert.Equal(session.Stats.ActiveSteamId, account.SteamId);
+            Assert.False(string.IsNullOrEmpty(account.PersonaName));
+            Assert.Equal(session.Stats.CurrentSteamId, account.Avatar.SteamId);
+            Assert.Equal(64, account.Avatar.Width);
+            Assert.Equal(64, account.Avatar.Height);
         }
 
         [SteamRealFact]
@@ -516,7 +544,7 @@ namespace SAM.Tests
                 }
             }
 
-            private void PumpUntil(Func<bool> done) => this.PumpUntil(done, _Timeout);
+            public void PumpUntil(Func<bool> done) => this.PumpUntil(done, _Timeout);
 
             private void PumpUntil(Func<bool> done, TimeSpan timeout)
             {

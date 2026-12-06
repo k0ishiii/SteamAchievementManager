@@ -98,6 +98,12 @@ namespace SAM.Core.ViewModels
         internal const string _DisconnectedMessage =
             "Steam is no longer running. Please launch Steam and restart the application.";
 
+        internal const string _AccountChangedMessage =
+            "Steam is now signed in to a different Steam account. Restart the application to list that account's games.";
+
+        /// <summary>Why Steam can no longer be used: it stopped answering, or it answers for another account.</summary>
+        private string _OfflineMessage = _DisconnectedMessage;
+
         public GameLibraryViewModel(ISteamLibraryService steam)
             : this(steam, GameCatalog.LoadAsync)
         {
@@ -121,6 +127,9 @@ namespace SAM.Core.ViewModels
 
             this._IsSteamConnected = steam.IsConnected;
 
+            this.Account = new(steam);
+            this.Account.AccountChanged += this.OnAccountChanged;
+
             this.RefreshCommand = new(this.LoadAsync, () => this._IsLoading == false && this._IsSteamConnected == true);
             this.AddGameCommand = new(this.AddGameById, _ => this._IsLoading == false && this._IsSteamConnected == true);
             this.LaunchCommand = new(
@@ -130,6 +139,9 @@ namespace SAM.Core.ViewModels
             this._Steam.AppDataChanged += this.OnAppDataChanged;
             this._Steam.Disconnected += this.OnSteamDisconnected;
         }
+
+        /// <summary>The signed-in Steam account, as the account badge shows it.</summary>
+        public SteamAccountViewModel Account { get; }
 
         /// <summary>The filtered, sorted games the view binds to.</summary>
         public BulkObservableCollection<GameViewModel> Games { get; }
@@ -227,27 +239,10 @@ namespace SAM.Core.ViewModels
         /// <summary>Convenience inverse, so the banner can bind without a converter.</summary>
         public bool IsSteamDisconnected => this._IsSteamConnected == false;
 
-        public string DisconnectedMessage => _DisconnectedMessage;
+        public string DisconnectedMessage => this._OfflineMessage;
 
-        /// <summary>The SteamID64 of the currently signed-in Steam account.</summary>
+        /// <summary>The SteamID64 of the account Steam was signed in to when the library opened.</summary>
         public ulong ActiveSteamId => this._Steam.ActiveSteamId;
-
-        /// <summary>Formatted twin of <see cref="ActiveSteamId"/>, for direct display.</summary>
-        public string ActiveSteamIdText => this.ActiveSteamId.ToString(CultureInfo.InvariantCulture);
-
-        /// <summary>The currently signed-in account's persona name, or null if unknown.</summary>
-        public string ActivePersonaName => this._Steam.ActivePersonaName;
-
-        /// <summary>The persona name when known, otherwise the SteamID64 -- the badge always has something to show.</summary>
-        public string ActiveAccountDisplayName => string.IsNullOrEmpty(this.ActivePersonaName) == false
-            ? this.ActivePersonaName
-            : this.ActiveSteamIdText;
-
-        /// <summary>Path to the currently signed-in account's locally-cached avatar image, or null.</summary>
-        public string ActiveAvatarFilePath => this._Steam.ActiveAvatarFilePath;
-
-        /// <summary>CDN address to try when no local avatar file resolved.</summary>
-        public Uri ActiveAvatarFallbackUri => this._Steam.ActiveAvatarFallbackUri;
 
         public string SearchText
         {
@@ -454,6 +449,7 @@ namespace SAM.Core.ViewModels
         public void RunCallbacks()
         {
             this._Steam.RunCallbacks();
+            this.Account.Poll();
         }
 
         /// <summary>
@@ -471,14 +467,36 @@ namespace SAM.Core.ViewModels
 
         private void OnSteamDisconnected()
         {
+            this.GoOffline(_DisconnectedMessage);
+        }
+
+        /// <summary>
+        /// The list belongs to the account the library opened with; launching or refreshing from it while
+        /// Steam answers for another account would mix the two, so the library stops instead.
+        /// </summary>
+        private void OnAccountChanged()
+        {
+            this.GoOffline(_AccountChangedMessage);
+        }
+
+        private void GoOffline(string message)
+        {
+            if (this._OfflineMessage != message)
+            {
+                this._OfflineMessage = message;
+                this.Raise(nameof(this.DisconnectedMessage));
+            }
+
             this.IsSteamConnected = false;
-            this.Status = _DisconnectedMessage;
+            this.Status = message;
         }
 
         public void Shutdown()
         {
             this._Steam.AppDataChanged -= this.OnAppDataChanged;
             this._Steam.Disconnected -= this.OnSteamDisconnected;
+            this.Account.AccountChanged -= this.OnAccountChanged;
+            this.Account.Dispose();
 
             // Cancel, but do not dispose: loads that are still unwinding keep observing the
             // token, and tearing it down here would only trade cancellation for a fault.
@@ -604,7 +622,7 @@ namespace SAM.Core.ViewModels
             if (this._IsSteamConnected == false)
             {
                 // A lost connection outranks any count; filtering must not overwrite it.
-                this.Status = _DisconnectedMessage;
+                this.Status = this._OfflineMessage;
                 return;
             }
 

@@ -371,43 +371,58 @@ namespace SAM.Tests
         // ============================ active account ============================
 
         [Fact]
-        public void ActiveAccountPropertiesAreReadThroughFromTheSteamService()
+        public void TheBadgeShowsSteamsPersonaNameAndAvatarForTheAccountTheLibraryOpenedWith()
         {
-            FakeLibrary steam = new()
+            var avatar = FakeSteamAccount.TestAvatar(FakeSteamAccount.DefaultSteamId);
+            FakeLibrary steam = new() { PersonaName = "Alice", AvatarReader = _ => AvatarRead.Of(avatar) };
+            var library = Build(steam, Enumerable.Empty<GameListEntry>());
+
+            Assert.Equal(FakeSteamAccount.DefaultSteamId, library.ActiveSteamId);
+            Assert.Equal(SteamAccountState.Ready, library.Account.State);
+            Assert.Equal("Alice", library.Account.DisplayName);
+            Assert.Same(avatar, library.Account.Avatar);
+
+            library.Shutdown();
+        }
+
+        /// <summary>
+        /// The list belongs to the account the library opened with. Once Steam answers for another
+        /// account, launching or refreshing from it would mix the two, so the library stops and says why.
+        /// </summary>
+        [Fact]
+        public void AnAccountSwitchSeenByTheBadgeTakesTheLibraryOffline()
+        {
+            FakeLibrary steam = new();
+            var library = Build(steam, Enumerable.Empty<GameListEntry>());
+
+            steam.SignedInSteamId = FakeSteamAccount.DefaultSteamId + 1;
+            for (var i = 0; i < SteamAccountViewModel.PollInterval * 2; i++)
             {
-                ActiveSteamId = 76561197960287930UL,
-                ActivePersonaName = "Alice",
-                ActiveAvatarFilePath = @"C:\Steam\config\avatars\abc123hash_full.jpg",
-            };
-            var library = Build(steam, Enumerable.Empty<GameListEntry>());
+                library.RunCallbacks();
+            }
 
-            Assert.Equal(76561197960287930UL, library.ActiveSteamId);
-            Assert.Equal("76561197960287930", library.ActiveSteamIdText);
-            Assert.Equal("Alice", library.ActivePersonaName);
-            Assert.Equal("Alice", library.ActiveAccountDisplayName);
-            Assert.Equal(@"C:\Steam\config\avatars\abc123hash_full.jpg", library.ActiveAvatarFilePath);
+            Assert.Equal(SteamAccountState.AccountChanged, library.Account.State);
+            Assert.False(library.IsSteamConnected);
+            Assert.Equal(GameLibraryViewModel._AccountChangedMessage, library.DisconnectedMessage);
+            Assert.Equal(GameLibraryViewModel._AccountChangedMessage, library.Status);
+            Assert.False(library.RefreshCommand.CanExecute(null));
+
+            library.Shutdown();
         }
 
         [Fact]
-        public void ActiveAvatarFilePathIsNullWhenNoAvatarWasFound()
+        public void ShuttingTheLibraryDownStopsTheBadgeListeningToSteam()
         {
-            FakeLibrary steam = new() { ActiveAvatarFilePath = null };
+            var avatar = FakeSteamAccount.TestAvatar(FakeSteamAccount.DefaultSteamId);
+            FakeLibrary steam = new() { AvatarReader = _ => AvatarRead.Of(avatar) };
             var library = Build(steam, Enumerable.Empty<GameListEntry>());
+            library.Shutdown();
+            var reads = steam.AvatarReads;
 
-            Assert.Null(library.ActiveAvatarFilePath);
+            steam.RaisePersonaStateChanged(FakeSteamAccount.DefaultSteamId, PersonaChangeFlags.Avatar);
+
+            Assert.Equal(reads, steam.AvatarReads);
         }
-
-        [Fact]
-        public void ActiveAccountDisplayNameFallsBackToTheSteamIdWhenThePersonaNameIsUnknown()
-        {
-            FakeLibrary steam = new() { ActiveSteamId = 76561197960287930UL, ActivePersonaName = null };
-            var library = Build(steam, Enumerable.Empty<GameListEntry>());
-
-            Assert.Null(library.ActivePersonaName);
-            Assert.Equal("76561197960287930", library.ActiveAccountDisplayName);
-        }
-
-
         [Fact]
         public async Task AnEmptyListCausedByTheSearchSaysSoRatherThanClaimingNoGamesWereFound()
         {

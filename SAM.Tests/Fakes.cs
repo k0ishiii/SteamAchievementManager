@@ -7,8 +7,86 @@ using SAM.Core.ViewModels;
 
 namespace SAM.Tests
 {
+    /// <summary>
+    /// The signed-in account as both fake services present it: which account the session opened with,
+    /// which one Steam reports now, its persona name and avatar, and the callbacks that say they changed.
+    /// </summary>
+    internal abstract class FakeSteamAccount : ISteamAccountSource
+    {
+        public const ulong DefaultSteamId = 76561197960287930UL;
+
+        public bool IsConnected { get; private set; } = true;
+
+        public ulong ActiveSteamId { get; set; } = DefaultSteamId;
+
+        /// <summary>Set to simulate Steam having been signed in to another account, or none (0), since.</summary>
+        public ulong? SignedInSteamId;
+
+        public int CurrentSteamIdReads;
+
+        public ulong CurrentSteamId
+        {
+            get
+            {
+                this.CurrentSteamIdReads++;
+                return this.SignedInSteamId ?? this.ActiveSteamId;
+            }
+        }
+
+        public bool CanReadProfile { get; set; } = true;
+
+        public string PersonaName { get; set; } = "TestUser";
+
+        public int PersonaNameReads;
+
+        /// <summary>Answers every avatar read. By default the account has no avatar.</summary>
+        public Func<ulong, AvatarRead> AvatarReader = _ => AvatarRead.WithStatus(AvatarReadStatus.None);
+
+        public int AvatarReads;
+
+        public event Action Disconnected;
+
+        public event Action<ulong, int> PersonaStateChanged;
+
+        public event Action<ulong> AvatarLoaded;
+
+        public string GetPersonaName()
+        {
+            this.PersonaNameReads++;
+            return this.PersonaName;
+        }
+
+        public AvatarRead ReadAvatar(ulong steamId)
+        {
+            this.AvatarReads++;
+            return this.AvatarReader(steamId);
+        }
+
+        public void SimulateDisconnect()
+        {
+            this.IsConnected = false;
+            this.Disconnected?.Invoke();
+        }
+
+        public void RaisePersonaStateChanged(ulong steamId, int flags) => this.PersonaStateChanged?.Invoke(steamId, flags);
+
+        public void RaiseAvatarLoaded(ulong steamId) => this.AvatarLoaded?.Invoke(steamId);
+
+        /// <summary>A 2 x 2 avatar for <paramref name="steamId"/> whose pixels name their position, RGBA.</summary>
+        public static AccountAvatar TestAvatar(ulong steamId, byte shade = 10)
+        {
+            var rgba = new byte[2 * 2 * 4];
+            for (var i = 0; i < rgba.Length; i++)
+            {
+                rgba[i] = (byte)(shade + i);
+            }
+
+            return AccountAvatar.FromRgba(steamId, 2, 2, rgba);
+        }
+    }
+
     /// <summary>Stands in for a running Steam client's library surface.</summary>
-    internal sealed class FakeLibrary : ISteamLibraryService
+    internal sealed class FakeLibrary : FakeSteamAccount, ISteamLibraryService
     {
         private readonly HashSet<uint> _Owned = new();
         private readonly Dictionary<uint, string> _Names = new();
@@ -21,21 +99,9 @@ namespace SAM.Tests
 
         public string CurrentLanguage { get; set; } = "english";
 
-        public bool IsConnected { get; private set; } = true;
-
         public bool IsDisposed { get; private set; }
 
-        public ulong ActiveSteamId { get; set; } = 76561197960287930UL;
-
-        public string ActivePersonaName { get; set; } = "TestUser";
-
-        public string ActiveAvatarFilePath { get; set; }
-
-        public Uri ActiveAvatarFallbackUri { get; set; }
-
         public event Action<uint> AppDataChanged;
-
-        public event Action Disconnected;
 
         public void Add(uint appId, string name, string capsuleUrl = null)
         {
@@ -73,17 +139,11 @@ namespace SAM.Tests
             this.AppDataChanged?.Invoke(appId);
         }
 
-        public void SimulateDisconnect()
-        {
-            this.IsConnected = false;
-            this.Disconnected?.Invoke();
-        }
-
         public void Dispose() => this.IsDisposed = true;
     }
 
     /// <summary>Stands in for a running Steam client's stats surface.</summary>
-    internal sealed class FakeStats : ISteamStatsService
+    internal sealed class FakeStats : FakeSteamAccount, ISteamStatsService
     {
         private readonly Dictionary<string, bool> _Achievements = new();
         private readonly Dictionary<string, DateTime?> _UnlockTimes = new();
@@ -149,28 +209,11 @@ namespace SAM.Tests
 
         public string InstallPath { get; set; }
 
-        public bool IsConnected { get; private set; } = true;
-
         public bool IsDisposed { get; private set; }
-
-        public ulong ActiveSteamId { get; set; } = 76561197960287930UL;
-
-        /// <summary>Set to simulate Steam having been signed in to another account since.</summary>
-        public ulong? SignedInSteamId;
-
-        public ulong CurrentSteamId => this.SignedInSteamId ?? this.ActiveSteamId;
-
-        public string ActivePersonaName { get; set; } = "TestUser";
-
-        public string ActiveAvatarFilePath { get; set; }
-
-        public Uri ActiveAvatarFallbackUri { get; set; }
 
         public event Action<int> UserStatsReceived;
 
         public event Action<int> UserStatsStored;
-
-        public event Action Disconnected;
 
         public void SeedAchievement(string id, bool achieved, DateTime? unlockTime = null)
         {
@@ -190,12 +233,6 @@ namespace SAM.Tests
 
         public void RunCallbacks()
         {
-        }
-
-        public void SimulateDisconnect()
-        {
-            this.IsConnected = false;
-            this.Disconnected?.Invoke();
         }
 
         public bool TryGetAchievement(string id, out bool isAchieved, out DateTime? unlockTime)

@@ -22,11 +22,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
-using System.Xml.XPath;
 using SAM.Core.Caching;
 using SAM.Core.Net;
 
@@ -91,7 +91,14 @@ namespace SAM.Core.Steam
             throw new InvalidOperationException("could not download the game list, and no cached copy is available");
         }
 
-        /// <summary>Internal rather than private purely so it can be driven directly by tests without a network.</summary>
+        /// <summary>
+        /// Reads the list in one forward pass, by the rules of the XPath query it replaced: the
+        /// <c>game</c> children of a <c>games</c> root, each element's text as its id, and the
+        /// whole list refused when the document is damaged or an id is not a number. The picker
+        /// reads the list, about 97,000 games, at every start; the document tree the query needed
+        /// was most of that read's time and allocations, and was thrown away at once.
+        /// Internal rather than private purely so it can be driven directly by tests without a network.
+        /// </summary>
         internal static List<GameListEntry> TryParse(byte[] data)
         {
             if (data == null || data.Length == 0)
@@ -101,38 +108,67 @@ namespace SAM.Core.Steam
 
             try
             {
-                List<GameListEntry> entries = new();
-
+                // Comments, processing instructions and whitespace between elements are no part
+                // of an element's text in XPath either.
                 XmlReaderSettings settings = new()
                 {
                     DtdProcessing = DtdProcessing.Prohibit,
                     XmlResolver = null,
                     CloseInput = false,
+                    IgnoreComments = true,
+                    IgnoreProcessingInstructions = true,
+                    IgnoreWhitespace = true,
                 };
+
+                // An entry takes at least sixteen bytes in the published list, so this is room
+                // for all of them in one allocation instead of a series of ever larger copies.
+                List<GameListEntry> entries = new(data.Length / 16);
+                var text = new char[32];
 
                 using (MemoryStream stream = new(data, false))
                 using (var reader = XmlReader.Create(stream, settings))
                 {
-                    XPathDocument document = new(reader);
-                    var navigator = document.CreateNavigator();
-                    var nodes = navigator.Select("/games/game");
-                    while (nodes.MoveNext() == true)
+                    if (reader.MoveToContent() != XmlNodeType.Element || IsUnqualified(reader, "games") == false)
                     {
-                        // Range-checked rather than cast: a cast wraps, which turned an id past
-                        // uint.MaxValue into some other, real app, and a negative one into a huge
-                        // one. Zero is not an app either.
-                        var id = nodes.Current.ValueAsLong;
-                        if (id <= 0 || id > uint.MaxValue)
-                        {
-                            continue;
-                        }
+                        return null;
+                    }
 
-                        var type = nodes.Current.GetAttribute("type", "");
-                        if (string.IsNullOrEmpty(type) == true)
+                    if (reader.IsEmptyElement == false)
+                    {
+                        reader.Read();
+                        while (reader.Depth > 0)
                         {
-                            type = "normal";
+                            if (reader.NodeType != XmlNodeType.Element)
+                            {
+                                reader.Read();
+                                continue;
+                            }
+
+                            if (IsUnqualified(reader, "game") == false)
+                            {
+                                reader.Skip();
+                                continue;
+                            }
+
+                            var type = reader.GetAttribute("type");
+
+                            // Range-checked rather than cast: a cast wraps, which turned an id past
+                            // uint.MaxValue into some other, real app, and a negative one into a huge
+                            // one. Zero is not an app either.
+                            var id = ReadId(reader, ref text);
+                            if (id <= 0 || id > uint.MaxValue)
+                            {
+                                continue;
+                            }
+
+                            entries.Add(new((uint)id, string.IsNullOrEmpty(type) == true ? "normal" : type));
                         }
-                        entries.Add(new((uint)id, type));
+                    }
+
+                    // Read on to the end: a document that is damaged after the list is refused just
+                    // like one damaged inside it.
+                    while (reader.Read() == true)
+                    {
                     }
                 }
 
@@ -150,6 +186,48 @@ namespace SAM.Core.Steam
             {
                 return null;
             }
+        }
+
+        private static bool IsUnqualified(XmlReader reader, string localName)
+        {
+            return reader.LocalName == localName && reader.NamespaceURI.Length == 0;
+        }
+
+        /// <summary>
+        /// The id in the <c>game</c> element the reader is on, read as XPath reads an element's
+        /// value (the text of every text and CDATA node inside it, nested elements included) and
+        /// parsed as <see cref="XmlConvert.ToInt64(string)"/> parses it, into a buffer reused for
+        /// every entry rather than a string each. Leaves the reader past the element.
+        /// </summary>
+        private static long ReadId(XmlReader reader, ref char[] text)
+        {
+            var length = 0;
+            if (reader.IsEmptyElement == false)
+            {
+                var depth = reader.Depth;
+                while (reader.Read() == true && reader.Depth > depth)
+                {
+                    if (reader.NodeType != XmlNodeType.Text &&
+                        reader.NodeType != XmlNodeType.CDATA &&
+                        reader.NodeType != XmlNodeType.SignificantWhitespace)
+                    {
+                        continue;
+                    }
+
+                    int read;
+                    while ((read = reader.ReadValueChunk(text, length, text.Length - length)) > 0)
+                    {
+                        length += read;
+                        if (length == text.Length)
+                        {
+                            Array.Resize(ref text, text.Length * 2);
+                        }
+                    }
+                }
+            }
+
+            reader.Read();
+            return long.Parse(text.AsSpan(0, length), NumberStyles.Integer, CultureInfo.InvariantCulture);
         }
     }
 }

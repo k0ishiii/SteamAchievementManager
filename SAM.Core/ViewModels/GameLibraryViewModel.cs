@@ -52,6 +52,13 @@ namespace SAM.Core.ViewModels
     {
         private const int _OwnershipSliceMilliseconds = 8;
 
+        /// <summary>
+        /// How often the status line counts the ownership scan on. Every change to it is a layout
+        /// and a repaint; changed on every slice, for a count moving faster than anyone reads it,
+        /// they took about a twelfth of the scan. The slices stay short.
+        /// </summary>
+        private const int _OwnershipProgressMilliseconds = 100;
+
         private readonly ISteamLibraryService _Steam;
         private readonly Func<CancellationToken, Task<List<GameListEntry>>> _CatalogLoader;
         private readonly Dictionary<uint, GameViewModel> _AllGames;
@@ -506,6 +513,7 @@ namespace SAM.Core.ViewModels
         private async Task ScanOwnershipAsync(List<GameListEntry> entries)
         {
             var slice = Stopwatch.StartNew();
+            Stopwatch progress = new();
             for (int i = 0; i < entries.Count; i++)
             {
                 var entry = entries[i];
@@ -516,7 +524,11 @@ namespace SAM.Core.ViewModels
                     continue;
                 }
 
-                this.Status = _($"Checking game ownership\u2026 ({i + 1:N0} of {entries.Count:N0})");
+                if (progress.IsRunning == false || progress.ElapsedMilliseconds >= _OwnershipProgressMilliseconds)
+                {
+                    this.Status = _($"Checking game ownership\u2026 ({i + 1:N0} of {entries.Count:N0})");
+                    progress.Restart();
+                }
 
                 // Hand the message loop back so the window keeps painting and responding -- see
                 // YieldBetweenSlices for why the default alone does not achieve that.

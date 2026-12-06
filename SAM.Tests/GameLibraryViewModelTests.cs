@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -601,6 +602,59 @@ namespace SAM.Tests
                 $"{steam.OwnershipQueryCount} of {catalogueSize} ownership queries went to a disconnected Steam.");
             Assert.Equal(library.DisconnectedMessage, library.Status);
             Assert.False(library.IsLoading);
+
+            library.Shutdown();
+        }
+
+        /// <summary>
+        /// The ownership scan hands the thread back every eight milliseconds and used to count on
+        /// in the status line at every one of those slices: a layout and a repaint each time, 184
+        /// of them for the published catalogue of about 97,000 games. Counting on every tenth of a
+        /// second instead took about a twelfth off the scan (1.66 to 1.53 s, median of 12 starts),
+        /// and the scan still yields at every slice.
+        /// </summary>
+        [Fact]
+        public async Task TheScanCountsOnAtMostEveryTenthOfASecondWhileStillYieldingEverySlice()
+        {
+            FakeLibrary steam = new();
+
+            // A pipe slow enough to cut a few thousand queries into many slices.
+            steam.OwnershipQueried = _ =>
+            {
+                var until = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 10000);
+                while (Stopwatch.GetTimestamp() < until)
+                {
+                }
+            };
+            var library = Build(steam, Enumerable.Range(1, 4000).Select(i => new GameListEntry((uint)i, "normal")));
+
+            var yields = 0;
+            library.YieldBetweenSlices = () =>
+            {
+                yields++;
+                return Task.CompletedTask;
+            };
+
+            var clock = Stopwatch.StartNew();
+            List<double> counted = new();
+            library.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(GameLibraryViewModel.Status) &&
+                    library.Status.StartsWith("Checking game ownership", StringComparison.Ordinal) == true)
+                {
+                    counted.Add(clock.Elapsed.TotalMilliseconds);
+                }
+            };
+
+            await library.LoadAsync();
+
+            Assert.True(counted.Count >= 2, "The status line counted on " + counted.Count + " times.");
+            Assert.True(yields > counted.Count, yields + " yields for " + counted.Count + " counts.");
+            for (var i = 1; i < counted.Count; i++)
+            {
+                var gap = counted[i] - counted[i - 1];
+                Assert.True(gap >= 99.0, "The status line counted on again after " + gap + " ms.");
+            }
 
             library.Shutdown();
         }

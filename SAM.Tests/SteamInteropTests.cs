@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SAM.API;
+using SAM.API.Interfaces;
 using SAM.API.Wrappers;
 using Xunit;
 
@@ -109,6 +113,163 @@ namespace SAM.Tests
             Assert.Equal(8, (int)Marshal.OffsetOf<SAM.API.Types.UserStatsStored>(nameof(SAM.API.Types.UserStatsStored.Result)));
         }
 
+        /// <summary>
+        /// <c>PersonaStateChange_t</c> (callback 304) is a uint64 SteamID and an int of change flags under
+        /// pack 8: the id at 0, the flags at 8, padded to 16 (Steamworks SDK 1.61, <c>isteamfriends.h</c>).
+        /// Read through the callback class itself, so the id, the struct and the marshalling are one test.
+        /// </summary>
+        [Fact]
+        public void APersonaStateChangeIsReadFromTheBufferSteamLaysOut()
+        {
+            Assert.Equal(16, Marshal.SizeOf<SAM.API.Types.PersonaStateChange>());
+
+            var buffer = Marshal.AllocHGlobal(16);
+            try
+            {
+                for (var i = 0; i < 16; i++)
+                {
+                    Marshal.WriteByte(buffer, i, 0xCC);
+                }
+
+                Marshal.WriteInt64(buffer, 0, 76561197960287930L);
+                Marshal.WriteInt32(buffer, 8, 0x0041);
+
+                SAM.API.Types.PersonaStateChange seen = default;
+                var callback = new SAM.API.Callbacks.PersonaStateChange();
+                callback.OnRun += value => seen = value;
+                callback.Run(buffer);
+
+                Assert.Equal(304, callback.Id);
+                Assert.False(callback.IsServer);
+                Assert.Equal(76561197960287930UL, seen.SteamId);
+                Assert.Equal(0x0041, seen.ChangeFlags);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        /// <summary>
+        /// <c>AvatarImageLoaded_t</c> (callback 334) is a CSteamID, packed to 1, then three int32s: the
+        /// image handle, width and height at 8, 12 and 16, 20 bytes in all. Width and height differ here so
+        /// that swapping them cannot pass.
+        /// </summary>
+        [Fact]
+        public void AnAvatarImageLoadedIsReadFromTheBufferSteamLaysOut()
+        {
+            Assert.Equal(20, Marshal.SizeOf<SAM.API.Types.AvatarImageLoaded>());
+
+            var buffer = Marshal.AllocHGlobal(20);
+            try
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    Marshal.WriteByte(buffer, i, 0xCC);
+                }
+
+                Marshal.WriteInt64(buffer, 0, 76561197960287930L);
+                Marshal.WriteInt32(buffer, 8, 7);
+                Marshal.WriteInt32(buffer, 12, 64);
+                Marshal.WriteInt32(buffer, 16, 32);
+
+                SAM.API.Types.AvatarImageLoaded seen = default;
+                var callback = new SAM.API.Callbacks.AvatarImageLoaded();
+                callback.OnRun += value => seen = value;
+                callback.Run(buffer);
+
+                Assert.Equal(334, callback.Id);
+                Assert.False(callback.IsServer);
+                Assert.Equal(76561197960287930UL, seen.SteamId);
+                Assert.Equal(7, seen.Image);
+                Assert.Equal(64, seen.Width);
+                Assert.Equal(32, seen.Height);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        /// <summary>
+        /// SAM calls two of SteamFriends017's 80 slots. Steamworks SDK 1.61 declares GetPersonaName first
+        /// and the avatar reads 35th to 37th; one slot off would ask Steam for a different function.
+        /// </summary>
+        [Fact]
+        public void TheFriendsInterfaceKeepsTheSlotsSamCallsWhereSteamPutsThem()
+        {
+            Assert.Equal(80 * IntPtr.Size, Marshal.SizeOf<ISteamFriends017>());
+            Assert.Equal(0, (int)Marshal.OffsetOf<ISteamFriends017>(nameof(ISteamFriends017.GetPersonaName)));
+            Assert.Equal(34 * IntPtr.Size, (int)Marshal.OffsetOf<ISteamFriends017>(nameof(ISteamFriends017.GetSmallFriendAvatar)));
+            Assert.Equal(35 * IntPtr.Size, (int)Marshal.OffsetOf<ISteamFriends017>(nameof(ISteamFriends017.GetMediumFriendAvatar)));
+            Assert.Equal(36 * IntPtr.Size, (int)Marshal.OffsetOf<ISteamFriends017>(nameof(ISteamFriends017.GetLargeFriendAvatar)));
+        }
+
+        /// <summary>What the native stand-ins below saw. One test uses them, and xUnit runs a class's tests one at a time.</summary>
+        private static readonly List<IntPtr> _StandInSelf = new();
+        private static ulong _StandInSteamId;
+        private static IntPtr _StandInName;
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvThiscall) })]
+        private static IntPtr PersonaNameStandIn(IntPtr self)
+        {
+            _StandInSelf.Add(self);
+            return _StandInName;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvThiscall) })]
+        private static int MediumAvatarStandIn(IntPtr self, ulong steamId)
+        {
+            _StandInSelf.Add(self);
+            _StandInSteamId = steamId;
+            return 42;
+        }
+
+        /// <summary>
+        /// A native entry point for a stand-in. Not GetFunctionPointerForDelegate: the runtime hands such a
+        /// pointer back as the original delegate, so the wrapper's own thiscall stub would never run.
+        /// </summary>
+        private static IntPtr NativeEntryPoint(string name)
+        {
+            return typeof(SteamInteropTests)
+                .GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
+                .MethodHandle
+                .GetFunctionPointer();
+        }
+
+        /// <summary>
+        /// Native stand-ins sit in slots 0 and 35 of a fake SteamFriends017 and every other slot is null,
+        /// so a call through the wrong slot fails rather than reaching a stand-in. The calls go through the
+        /// wrapper's own thiscall stubs: both must arrive with the object pointer, the SteamID must arrive
+        /// whole, and the borrowed UTF-8 name must come back as the same text.
+        /// </summary>
+        [Fact]
+        public void TheFriendsWrapperCallsTheRightSlotsWithTheObjectAndTheWholeSteamId()
+        {
+            const ulong account = 76561197960287930UL;
+            const string persona = "Al\u00EFce";
+            _StandInSelf.Clear();
+            _StandInSteamId = 0;
+            _StandInName = Marshal.StringToCoTaskMemUTF8(persona);
+            try
+            {
+                using var friends = new FakeNativeObject(80);
+                friends.SetSlot(0, NativeEntryPoint(nameof(PersonaNameStandIn)));
+                friends.SetSlot(35, NativeEntryPoint(nameof(MediumAvatarStandIn)));
+                var wrapper = SteamClient018.Wrap<SteamFriends017>(friends.Address);
+
+                Assert.Equal(persona, wrapper.GetPersonaName());
+                Assert.Equal(42, wrapper.GetMediumFriendAvatar(account));
+                Assert.Equal(account, _StandInSteamId);
+                Assert.Equal(new[] { friends.Address, friends.Address }, _StandInSelf);
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(_StandInName);
+                _StandInName = IntPtr.Zero;
+            }
+        }
+
         [Fact]
         public void BindingAWrapperToANullInterfaceIsRefusedWithAMeaningfulError()
         {
@@ -141,6 +302,12 @@ namespace SAM.Tests
 
             public IntPtr Address { get; }
 
+            /// <summary>Points one vtable slot at a function; set before a wrapper is bound to the object.</summary>
+            public void SetSlot(int index, IntPtr function)
+            {
+                Marshal.WriteIntPtr(this._VirtualTable, index * IntPtr.Size, function);
+            }
+
             public void Dispose()
             {
                 Marshal.FreeHGlobal(this.Address);
@@ -162,6 +329,7 @@ namespace SAM.Tests
             Assert.Null(SteamClient018.Wrap<SteamUtils005>(IntPtr.Zero));
             Assert.Null(SteamClient018.Wrap<SteamApps001>(IntPtr.Zero));
             Assert.Null(SteamClient018.Wrap<SteamApps008>(IntPtr.Zero));
+            Assert.Null(SteamClient018.Wrap<SteamFriends017>(IntPtr.Zero));
         }
 
         [Fact]

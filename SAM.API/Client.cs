@@ -31,6 +31,13 @@ namespace SAM.API
     {
         public Wrappers.SteamClient018 SteamClient;
         public Wrappers.SteamUser012 SteamUser;
+
+        /// <summary>
+        /// The persona name and avatar reads, or <see langword="null"/> when this Steam client does not
+        /// provide <c>SteamFriends017</c>. Optional: without it SAM shows the account by its SteamID64.
+        /// </summary>
+        public Wrappers.SteamFriends017 SteamFriends;
+
         public Wrappers.SteamUserStats013 SteamUserStats;
         public Wrappers.SteamUtils005 SteamUtils;
         public Wrappers.SteamApps001 SteamApps001;
@@ -84,6 +91,7 @@ namespace SAM.API
             }
 
             this.SteamUser = RequireInterface(this.SteamClient.GetSteamUser012(this._User, this._Pipe), "ISteamUser012");
+            this.SteamFriends = this.SteamClient.GetSteamFriends017(this._User, this._Pipe);
             this.SteamUserStats = RequireInterface(this.SteamClient.GetSteamUserStats013(this._User, this._Pipe), "ISteamUserStats013");
             this.SteamApps001 = RequireInterface(this.SteamClient.GetSteamApps001(this._User, this._Pipe), "ISteamApps001");
             this.SteamApps008 = RequireInterface(this.SteamClient.GetSteamApps008(this._User, this._Pipe), "ISteamApps008");

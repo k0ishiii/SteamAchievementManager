@@ -139,6 +139,29 @@ namespace SAM.API.Wrappers
         }
         #endregion
 
+        #region GetISteamFriends
+        [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
+        private delegate IntPtr NativeGetISteamFriends(IntPtr self, int user, int pipe, IntPtr version);
+
+        private TClass GetISteamFriends<TClass>(int user, int pipe, string version)
+            where TClass : INativeWrapper, new()
+        {
+            using (var nativeVersion = NativeStrings.StringToStringHandle(version))
+            {
+                var call = this.GetFunction<NativeGetISteamFriends>(this.Functions.GetISteamFriends);
+                IntPtr address = call(this.ObjectAddress, user, pipe, nativeVersion.Handle);
+                return Wrap<TClass>(address);
+            }
+        }
+        #endregion
+
+        #region GetSteamFriends017
+        public SteamFriends017 GetSteamFriends017(int user, int pipe)
+        {
+            return this.GetISteamFriends<SteamFriends017>(user, pipe, "SteamFriends017");
+        }
+        #endregion
+
         #region GetISteamUserStats
         [UnmanagedFunctionPointer(CallingConvention.ThisCall)]
         private delegate IntPtr NativeGetISteamUserStats(IntPtr self, int user, int pipe, IntPtr version);

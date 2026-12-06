@@ -15,15 +15,33 @@ every real-Steam test.
 ## Interfaces in use (verified 2026-11-01 against SDK headers and Proton's Windows ABI)
 | Interface | SDK | Slots SAM calls |
 |---|---|---|
-| `SteamClient018` | 1.43-1.45 | CreateSteamPipe, BReleaseSteamPipe, ConnectToGlobalUser, ReleaseUser, GetISteamUser, GetISteamUtils, GetISteamUserStats, GetISteamApps |
+| `SteamClient018` | 1.43-1.45 | CreateSteamPipe, BReleaseSteamPipe, ConnectToGlobalUser, ReleaseUser, GetISteamUser, GetISteamFriends, GetISteamUtils, GetISteamUserStats, GetISteamApps |
 | `STEAMUSERSTATS_INTERFACE_VERSION013` | 1.61+ | GetStat (float, int32), SetStat (float, int32), GetAchievement, SetAchievement, ClearAchievement, GetAchievementAndUnlockTime, StoreStats, GetAchievementIcon, GetAchievementDisplayAttribute, RequestUserStats, ResetAllStats, RequestGlobalAchievementPercentages, GetAchievementAchievedPercent |
 | `SteamUtils005` | 1.10+ | GetConnectedUniverse, GetIPCountry, GetImageSize, GetImageRGBA, GetAppID |
 | `SteamUser012` | 1.04+ | BLoggedOn, GetSteamID (hidden return buffer) |
+| `SteamFriends017` | up to 1.61 | GetPersonaName (slot 0), GetMediumFriendAvatar (slot 35); optional, verified 2026-12-05 against SDK 1.61 and Proton 10.0 |
 | `STEAMAPPS_INTERFACE_VERSION008` | 1.37+ | BIsSubscribedApp, GetCurrentGameLanguage |
 | `STEAMAPPS_INTERFACE_VERSION001` | 1.00 | GetAppData |
 
 Callbacks: `AppDataChanged` 1001 (only the app id is read), `UserStatsReceived` 1101 (24 bytes; steam id at
-offset 12 because `CSteamID` is packed to 1), `UserStatsStored` 1102.
+offset 12 because `CSteamID` is packed to 1), `UserStatsStored` 1102, `PersonaStateChange` 304 (16 bytes; change
+flags at 8, SAM reads name 0x1 and avatar 0x40), `AvatarImageLoaded` 334 (20 bytes; image, width and height at
+8, 12 and 16).
+
+## Account identity
+The badge in both windows shows the account Steam is signed in to, read live from the client and nothing else
+(`SteamAccountViewModel`, `SteamAccountReads`):
+- The SteamID64 is the one the window opened with (`GetSteamID`). The persona name is `GetPersonaName`, cleaned
+  of control characters and cut to 64 characters.
+- The avatar is `GetMediumFriendAvatar(steamId)`: 0 means the account has none, -1 that Steam is still fetching it
+  (`AvatarImageLoaded` follows), any other value an image read with `GetImageSize` and `GetImageRGBA` (at most
+  256 x 256, RGBA turned into BGRA). An image is shown only when it belongs to the SteamID the window opened with.
+- `PersonaStateChange` for that account re-reads the name or the avatar. Nothing is read from Steam's files,
+  nothing is downloaded, and the one avatar is held in memory only.
+- Every 10th pump (once a second) the window re-reads `GetSteamID`. A different answer has to come twice in a
+  row: 0 shows "Not signed in" until the same account is back; another account takes the window offline for
+  good, because everything on screen belongs to the first one. A disconnect clears the badge too.
+- Without `SteamFriends017` the badge shows the SteamID64 and a plain glyph; the rest of SAM is unaffected.
 
 ## Store and verdict pipeline
 `SetAchievement` and `SetStat` only change Steam's local copy; `StoreStats` commits everything set since the last
@@ -100,6 +118,8 @@ Every real write, in order. "Fresh read" means values read back through a new lo
 | 2026-12-04 | Spacewar (480) | `ResetAllStats(false)`, nothing to reset (test `HowManyVerdictsEachKindOfResetIsAnsweredWith`) | 5 locked; 6 statistics 0 (fresh read) | stats to defaults | exactly 1 in 10 s, result 1 | - | nothing changed |
 | 2026-12-04 | Spacewar (480) | `ResetAllStats(true)`, nothing to reset | same | stats and achievements to defaults | exactly 1 in 10 s, result 1 | - | nothing changed |
 | 2026-12-04 | Spacewar (480) | unlock `ACH_WIN_ONE_GAME`, then `ResetAllStats(true)` | locked | unlocked, then reset | unlock 1; reset exactly 1 in 10 s, result 1 | unlocked before the reset | fresh read after the reset: 5 locked, 6 statistics 0 |
+| 2026-12-06 | Spacewar (480) | read only: all values, built for .NET 10 | 5 achievements locked; 6 statistics 0 | - | - | the same | - |
+| 2026-12-06 | Spacewar (480) | read only: the account badge (test `TheBadgeShowsTheSignedInAccountsOwnNameAndAvatar`, then both windows on screen) | - | - | - | state Ready, persona name present, 64 x 64 avatar of the signed-in account; read through SAM's own code it is the picture Steam shows on the account's profile page, and both windows show it with Steam's name | - |
 
 Findings: Steam enforces increment-only in `SetStat` itself; every reset is answered by exactly one
 `UserStatsStored` of its own, with or without achievements and even with nothing to reset (why `ResetAllAsync`

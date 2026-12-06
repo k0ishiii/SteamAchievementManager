@@ -46,7 +46,7 @@ not; please file those as a regular issue instead.
 This describes what has been reviewed, not a guarantee.
 
 - Data from outside the application is treated as untrusted wherever it reaches a file path,
-  a parser, a native call or a URL: Steam's cached schemas and `loginusers.vdf`, the Steam
+  a parser, a native call or a URL: Steam's cached schemas, the Steam
   install path in the registry, downloaded artwork and the game list, cache entries and
   imported snapshots. It is checked against the shape it should have, and rejected rather than
   repaired when it does not match.
@@ -58,6 +58,9 @@ This describes what has been reviewed, not a guarantee.
   `PATH` for one another.
 - Writes go only to the Steam account a window was opened for, and are reported as stored
   only once Steam has confirmed exactly what was sent.
+- The account's name and avatar are read from the running Steam client only. They are kept in
+  memory, never written to disk or sent anywhere, and the SteamID64 appears only in the badge's
+  tooltip.
 - The shipped applications carry no third-party runtime dependencies, BinaryFormatter is
   disabled, and release assemblies record no folder of the machine that built them.
 

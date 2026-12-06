@@ -12,15 +12,29 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **SAM runs on .NET 10**, the current long-term-support release, supported by Microsoft until
   November 2028. .NET 8, which 8.3.0 and earlier need, went out of support on 10 November 2026.
   Install the .NET 10 Desktop Runtime (x86); SAM no longer uses the .NET 8 one.
+- **The account badge reads the account from Steam itself.** The persona name and avatar come from
+  the running Steam client and follow a rename or a new avatar while SAM is open, instead of from
+  `loginusers.vdf`, Steam's avatar cache and its content servers. The chip shows the name; the
+  SteamID64 moved to its tooltip.
+- **Signing out or switching accounts shows at once.** Both windows check the signed-in account
+  every second. Signed out, the badge says so until the same account is back; signed in to another
+  account, both windows go offline and ask for a restart, since everything on screen belongs to the
+  first account. One odd reading is not enough: the change has to be seen twice in a row.
 
 ### Security
 
 - SAM's own calls into Windows (`kernel32`, `user32` and `dwmapi`) load those DLLs from System32 only; .NET
   used to look in SAM's folder first. This is defence in depth: Windows itself also trusts the folder a program
   starts from, so SAM, like any program, belongs in a folder of its own.
+- The account badge no longer opens `loginusers.vdf` or Steam's avatar cache, or downloads an avatar: the
+  account's name and picture stay in memory, and the text parser that read that file is removed.
 
 ### Internal / Engineering
 
+- `SteamFriends017` (persona name, medium avatar) and the `PersonaStateChange` and `AvatarImageLoaded`
+  callbacks, checked against Steamworks SDK 1.61 and Proton 10.0. `SteamInteropTests` pins their layouts and
+  calls the wrapper through native stand-ins in its vtable; `SteamAccountViewModelTests`, `SteamAvatarTests`
+  and `ActiveAccountBadgeTests` cover every account state, each checked by a mutation that breaks it.
 - `NativeImportTests` checks that every P/Invoke is held to System32 and still binds, without calling the
   imports that load Steam. `TESTING.md` describes the strict analyzer pass and why each remaining finding
   stays.

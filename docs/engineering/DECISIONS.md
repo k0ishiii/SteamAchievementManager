@@ -65,3 +65,11 @@ Short records of choices that are easy to second-guess later. Newest last.
     move to `net10.0-windows`, still x86 and framework-dependent, so users install the .NET 10 Desktop Runtime
     (x86), supported to 2028-11-14. C# stays at 12, so the move changes the runtime and nothing else. The
     release that ships it is a new major version: it needs a different runtime.
+22. **The account badge reads the account from the running Steam client** (9.0.0). The persona name is
+    `ISteamFriends::GetPersonaName`, the avatar `GetMediumFriendAvatar` and `ISteamUtils::GetImageRGBA`, for the
+    SteamID the window opened with. 8.3.0 read `loginusers.vdf` and Steam's avatar cache and fell back to
+    Steam's content servers: files and a server that can lag behind the client, kept for every account that
+    ever signed in on the machine. Now no file is opened and nothing is downloaded for the account, and one
+    image of at most 256 x 256 is held in memory. Interface `SteamFriends017` (SDK 1.61) is optional: without
+    it the badge shows the SteamID64. The signed-in account is re-read every second, and a change seen twice
+    in a row takes both windows offline, since every value on screen belongs to the first account.

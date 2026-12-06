@@ -29,7 +29,8 @@ Every test class carries `[Trait(TestCategory.Name, TestCategory.X)]` (`SAM.Test
 
 ## Fakes
 `SAM.Tests/Fakes.cs`: `FakeStats` (achievements, statistics, verdicts; `AutoConfirmStore = false` holds a store's
-verdict until the test raises it; `SimulateDisconnect()`), `FakeLibrary` (games, ownership, disconnects),
+verdict until the test raises it; `SimulateDisconnect()`), `FakeLibrary` (games, ownership, disconnects); both derive from `FakeSteamAccount` (the signed-in account, persona
+name, avatar reads and the account callbacks),
 `FakeDialogService`, and `CultureScope` for locale-sensitive tests. Nothing in the suite reaches Steam or the
 network.
 

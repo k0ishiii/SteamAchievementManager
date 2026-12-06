@@ -140,7 +140,7 @@ location is not writable; deleting either is safe.
 
 SAM has no account or service of its own and sends no telemetry. Apart from the local Steam
 client, it contacts only `gib.me`, for the master game list the original author maintains,
-and Steam's content servers, for game artwork and your avatar. When the game list cannot be
+and Steam's content servers, for game artwork. When the game list cannot be
 downloaded, the last cached copy is used.
 
 ## Usage

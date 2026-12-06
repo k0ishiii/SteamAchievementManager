@@ -26,7 +26,9 @@ Both shells are framework-dependent x86 executables published into one flat fold
 
 ## Data and files
 - Schemas: `<Steam>\appcache\stats\UserGameStatsSchema_<appId>.bin` (binary key-values, bounded reader).
-- Persona and avatar: `<Steam>\config\loginusers.vdf` and avatar caches, validated before use in a path.
+- Account: SteamID64, persona name and avatar come live from the running client (`SteamUser012`,
+  `SteamFriends017`, `SteamUtils005`); no Steam file is read for them, nothing is downloaded, and the avatar is
+  held in memory only (`STEAM_INTEGRATION.md`, "Account identity").
 - Cache: `%AppData%\SAM\Cache\<category>\<shard>\<sha256>.bin` (fallback beside the executable), atomic writes,
   90-day prune; categories `logos`, `achievements`, `lists`.
 - Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`.

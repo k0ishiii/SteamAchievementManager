@@ -3,8 +3,12 @@
 Single source of truth for where the project stands. Update it after every milestone; keep it short.
 
 ## Release
-- **Current release:** v9.0.0, the first on .NET 10. Prepared on branch `release/9.0.0`; the tag, assets and
-  their checks are recorded here once it is published.
+- **Current release:** v9.0.0 (2026-12-09), the first on .NET 10. Tag `v9.0.0` (annotated) on
+  `7b27bdaacb6497a846dff40a490cc145c2cf6d21`, where CI passed for the pull request and for the push to `master`;
+  `SteamAchievementManager-9.0.0-win-x86.zip`, 837,671 bytes, SHA-256
+  `f0f31b413d0111939c3cf3ae3880ff651ca1684b3aab34254eb692d6aff14ae8`. Downloaded again into an empty folder: the
+  hash matches the `.sha256` file and GitHub's digest, the 15 files are the ones checked before publishing, and
+  both programs start against the signed-in account and exit with code 0.
 - **Previous release:** v8.3.0 (2026-12-05), the last on .NET 8. Tag `v8.3.0` (annotated) on
   `bcc0c843641b77b6b0c1a05c1847af1927941013`; `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
   `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`. Checked unchanged on 2026-12-09.
@@ -35,8 +39,8 @@ Single source of truth for where the project stands. Update it after every miles
   game storing at the same moment as SAM shares Steam's verdict).
 - Each window appears about 70 ms later than in 8.3.0. That is .NET 10's own cost: built from the same code, SAM
   opened its windows 77 ms sooner on .NET 8 (`CHANGELOG.md`, 9.0.0).
-- No `global.json`: a local build uses the newest SDK installed (11.0.100 on the release machine) to target
-  .NET 10; CI uses the newest x86 .NET 10 SDK. Both pass the full suite.
+- No `global.json`: a local build uses the newest SDK installed to target .NET 10 (11.0.101 built the 9.0.0
+  package); CI uses the newest x86 .NET 10 SDK (10.0.405 for 9.0.0). Both pass the full suite.
 - Archives published before 8.3.0 name the folder they were built in (DECISIONS 17).
 
 ## Remaining technical work

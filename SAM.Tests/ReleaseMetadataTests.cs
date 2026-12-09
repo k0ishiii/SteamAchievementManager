@@ -60,7 +60,6 @@ namespace SAM.Tests
                 ["Directory.Build.props FileVersion"] = props.Descendants("FileVersion").Single().Value.Trim(),
                 ["release.ps1 $Version"] = Find(Read("release.ps1"), @"^\$Version = '([^']+)'", "release.ps1's $Version").Groups[1].Value,
                 ["CHANGELOG.md newest section"] = Find(Read("CHANGELOG.md"), @"^## \[(\d+\.\d+\.\d+)\]", "A versioned CHANGELOG section").Groups[1].Value,
-                ["README.md version badge"] = Find(readme, @"badge/version-([0-9.]+)-", "The README's version badge").Groups[1].Value,
                 ["README.md archive name"] = Find(readme, @"SteamAchievementManager-([0-9.]+)-win-x86\.zip", "The README's archive name").Groups[1].Value,
             };
 

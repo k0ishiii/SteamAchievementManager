@@ -372,12 +372,8 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
-# VS Code files for those working on multiple tools
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+# VS Code: the project shares no editor settings, so all of it is local
+.vscode/
 *.code-workspace
 
 # Local History for Visual Studio Code
@@ -402,3 +398,19 @@ release-assets/
 .claude/
 CLAUDE.md
 CLAUDE.local.md
+.mcp.json
+
+# Local secrets and keys: never part of the project either.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Windows and editor leftovers, crash dumps and stray test results.
+Thumbs.db
+desktop.ini
+*.bak
+*.orig
+*.dmp
+*.trx

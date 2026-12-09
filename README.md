@@ -2,27 +2,30 @@
 
 [![CI](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml/badge.svg)](https://github.com/k0ishiii/SteamAchievementManager/actions/workflows/ci.yml)
 
-Steam Achievement Manager (SAM) shows and changes the achievements and statistics of the games your
-Steam account owns. It works only through the Steam client running on your computer, with Steam's own
-interface for achievements and statistics: no save file is edited and no game is patched.
+A clean, lightweight Windows app for managing the achievements and statistics of the games your Steam account
+owns. It works only through the Steam client running on your computer: no save file is edited and no game is
+patched.
 
 This is a modified version of [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager)
 by Rick Gibbed, rebuilt on .NET 10 and WPF. It is not made or endorsed by the original author, nor by Valve.
 
 ## What it does
 
-- **Lists your games.** The picker shows the games the signed-in account owns. Search by name or App ID,
-  filter by type, or add a missing game by its App ID. Both windows show the account's name and avatar as
-  the Steam client reports them.
+- **Lists your games.** Search by name or App ID, filter by type, or add a missing game by its App ID.
 - **Changes achievements.** Unlock, lock or invert them one at a time, or everything the filter shows.
   Nothing reaches Steam until you store.
-- **Edits statistics.** Integer and float statistics, checked as you type against the rules the game
-  declared. Editing them stays off until you turn it on.
-- **Reports only what Steam confirmed.** A change counts as saved once Steam has answered for it.
-  *Store gradually* sends achievements one at a time and can be stopped part-way.
-- **Keeps snapshots.** Export what is on screen to JSON or CSV. An imported snapshot is staged for
-  review, never stored directly.
-- **Works from the keyboard**, in a dark theme.
+- **Edits statistics**, checked as you type against the rules the game declared. Editing them stays off until
+  you turn it on.
+- **Reports only what Steam confirmed.** *Store gradually* sends achievements one at a time and can be stopped
+  part-way.
+- **Keeps snapshots** in JSON or CSV. An imported snapshot is staged for review, never stored directly.
+- **Works from the keyboard.** <kbd>Ctrl</kbd>+<kbd>F</kbd> searches, <kbd>F5</kbd> refreshes,
+  <kbd>Enter</kbd> opens a game, <kbd>Ctrl</kbd>+<kbd>S</kbd> stores, and <kbd>Alt</kbd> with an underlined
+  letter picks a tab or button.
+
+Close a game before changing it in SAM: Steam shares a game's unsaved values with every program connected to
+it. Steam decides what may change, and SAM says when it refuses. If Steam closes or another account signs in,
+SAM stops writing until it is started again.
 
 ## Requirements
 
@@ -52,41 +55,8 @@ To check the download, compare the output of this command with the first field o
 There is no installer and nothing goes into the registry. The game list and game artwork are cached in
 `%AppData%\SAM\Cache`, or beside the program when that folder cannot be written; deleting the cache is safe.
 SAM sends no telemetry. Apart from the local Steam client it contacts only `gib.me`, for the game list the
-original author maintains, and Steam's content servers, for artwork.
-
-## Using SAM
-
-- **Open a game** with <kbd>Enter</kbd> or a double-click. Each game gets one window; opening it again
-  brings that window forward.
-- **Close the game itself first.** Steam shares a game's unsaved values, and its confirmations, between
-  every program connected to that game, so a store by the game could be taken for SAM's own.
-- **Tick or untick achievements.** Changed ones are marked *PENDING* until you choose *Store changes* or
-  *Store gradually*.
-- **Statistics** can be edited after ticking *I understand that editing statistics can break games*.
-- **Snapshots** are under *More actions*. A snapshot of another game, or one holding a value that cannot be
-  read exactly, is refused.
-
-Steam decides what may change. Protected achievements, statistics that only a game server may write, and
-decreases of increment-only statistics are refused, and SAM tells you so.
-
-## Keyboard shortcuts
-
-| Shortcut | Where | Action |
-| --- | --- | --- |
-| `Ctrl+F`, `Esc` | Both windows | Focus the search box, clear it |
-| `F5` | Both windows | Refresh the game list, or reload achievements and statistics |
-| `Enter`, `Ctrl+Enter` | Picker | Open the selected game |
-| `Ctrl+S` | Game window | Store pending changes |
-| `↑`, `↓` | Game window | Move through the achievement or statistic list |
-| `Alt` + underlined letter | Both windows | Activate that tab or toolbar button |
-
-## Limitations
-
-- Windows only, x86 only, and only through a running Steam client, for games the signed-in account owns.
-  If Steam closes or another account signs in, the windows stop writing until SAM is started again.
-- The first start needs the game list from `gib.me`; later, the cached copy is used when it cannot be
-  downloaded.
-- Known open problems are listed in [docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
+original author maintains, and Steam's content servers, for artwork. The first start needs that list; later
+starts use the cached copy when it cannot be downloaded.
 
 ## Build and test
 
@@ -108,8 +78,9 @@ publishing anything. Engineering notes are in [docs/engineering](docs/engineerin
 ## Reporting problems
 
 Use the [issue tracker](https://github.com/k0ishiii/SteamAchievementManager/issues), with the SAM and
-Windows versions and the steps that lead to the problem. Report a security problem privately instead, as
-[SECURITY.md](SECURITY.md) describes.
+Windows versions and the steps that lead to the problem. Known problems are listed in
+[docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md). Report a security problem privately
+instead, as [SECURITY.md](SECURITY.md) describes.
 
 ## License and attribution
 

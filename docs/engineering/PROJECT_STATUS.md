@@ -15,6 +15,13 @@ Single source of truth for where the project stands. Update it after every miles
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
+- About: *A clean, lightweight Windows app for managing Steam achievements and stats.*; topics `dotnet`, `steam`,
+  `steam-achievements`, `windows`, `wpf`; no homepage; the Projects tab is off (there were none). Every release,
+  7.0.0 to 9.0.0, is titled `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`);
+  their tags and assets are unchanged (2026-12-09).
+- `.github` holds two files. `workflows/ci.yml` builds Debug and Release for x86, checks the packages for known
+  vulnerabilities and runs the tests (SteamReal left out) on every pull request and push to `master`.
+  `dependabot.yml` opens weekly NuGet and monthly Actions update pull requests, which that CI then checks.
 - Commit identity: repo-local `k0ishiii <252563615+k0ishiii@users.noreply.github.com>`. No AI co-author trailers,
   no AI collaborators; the owner is the only collaborator.
 - On: Issues (`security` label for SECURITY.md reports), Dependabot alerts, security updates and version
@@ -31,7 +38,7 @@ Single source of truth for where the project stands. Update it after every miles
 | Performance | measured first; game list read forward-only, the scan's status line throttled, ReadyToRun, tiered PGO off (DECISIONS 23). Against 8.3.0 in `CHANGELOG.md` |
 | Security | Windows DLLs from System32 only; no account files read; `gitleaks` clean over the whole history; no vulnerable packages |
 | Real Steam | the whole SteamReal suite passed on the .NET 10 build against Spacewar, every write undone and read back (`STEAM_INTEGRATION.md` ledger) |
-| Repository | AI files, dormant CI and committed archives removed (pull request 14); description updated for .NET 10; automatic deletion of merged branches turned on (2026-12-09) |
+| Repository | AI files, dormant CI and committed archives removed (pull request 14); automatic deletion of merged branches turned on (2026-12-09) |
 | Documentation | README shortened; release process, testing (start-up measurement), known issues and this file brought up to date |
 
 ## Known limitations
@@ -41,7 +48,8 @@ Single source of truth for where the project stands. Update it after every miles
   opened its windows 77 ms sooner on .NET 8 (`CHANGELOG.md`, 9.0.0).
 - No `global.json`: a local build uses the newest SDK installed to target .NET 10 (11.0.101 built the 9.0.0
   package); CI uses the newest x86 .NET 10 SDK (10.0.405 for 9.0.0). Both pass the full suite.
-- Archives published before 8.3.0 name the folder they were built in (DECISIONS 17).
+- Archives published before 8.3.0, and the Git history up to then, name the folder they were built in
+  (DECISIONS 17, `KNOWN_ISSUES.md`).
 
 ## Remaining technical work
 1. KI-6: look at both windows once at 150 % display scaling.

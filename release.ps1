@@ -8,7 +8,7 @@
     win-x86 (framework-dependent), merges them into the single-folder layout the README
     documents, verifies the result -- file list, version stamp, x86 image, runtime config,
     shared assemblies identical between the two shells -- and writes the ZIP, its SHA-256
-    sidecar and the release notes.
+    sidecar and the release notes, whose "What's new" is the version's highlights in CHANGELOG.md.
 
     Without -PackageOnly it publishes the commit master already has: the version, changelog and
     documents land through a pull request first, and this script commits nothing. It requires a
@@ -214,6 +214,43 @@ function Get-ChangelogSection {
     return ($lines[($start + 1)..($end - 1)] -join "`n").Trim()
 }
 
+function Get-ReleaseHighlights {
+    param([string]$ForVersion)
+
+    # The release notes' "What's new": the '### Highlights' list at the top of the version's
+    # changelog section, one to six items. An item wrapped over several lines is joined into one.
+    $lines = (Get-ChangelogSection -ForVersion $ForVersion) -split "`n"
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^### Highlights\s*$') {
+            $start = $i
+            break
+        }
+    }
+    if ($start -lt 0) {
+        throw "The CHANGELOG.md section for $ForVersion has no '### Highlights' list."
+    }
+
+    $items = [System.Collections.Generic.List[string]]::new()
+    for ($j = $start + 1; $j -lt $lines.Count -and $lines[$j] -notmatch '^#'; $j++) {
+        $line = $lines[$j]
+        if ($line -match '^- \S') {
+            $items.Add($line.TrimEnd())
+        }
+        elseif ($line -match '^\s+\S' -and $items.Count -gt 0) {
+            $items[$items.Count - 1] = $items[$items.Count - 1] + ' ' + $line.Trim()
+        }
+        elseif ($line.Trim() -ne '') {
+            throw "Unexpected line in the $ForVersion highlights: $line"
+        }
+    }
+    if ($items.Count -lt 1 -or $items.Count -gt 6) {
+        throw "The $ForVersion highlights have $($items.Count) items; the release notes take one to six."
+    }
+
+    return $items.ToArray()
+}
+
 function Get-FileSha256 {
     param([string]$Path)
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -289,8 +326,8 @@ try {
         throw "Directory.Build.props declares $declared, but this script releases $Version."
     }
 
-    $null = Get-ChangelogSection -ForVersion $Version
-    Write-Ok "Directory.Build.props and CHANGELOG.md both describe v$Version."
+    $null = Get-ReleaseHighlights -ForVersion $Version
+    Write-Ok "Directory.Build.props and CHANGELOG.md both describe v$Version, with its highlights."
 
     # ------------------------------------------------------------
     if (-not $PackageOnly) {
@@ -593,22 +630,31 @@ try {
     # ------------------------------------------------------------
     Write-Step 'Preparing the release notes'
 
-    # Built from the changelog rather than a copy of it kept here, and assembled from literal
-    # (single-quoted) fragments: the here-string this replaces escaped its Markdown backticks
-    # with backslashes, which PowerShell reads as an escape of the character after it -- so the
-    # published v8.1.0 notes showed "\$sha\" where the checksum should have been.
-    $section = Get-ChangelogSection -ForVersion $Version
+    # Every release has the same short notes (RELEASE_PROCESS.md): what is new, taken from the
+    # version's highlights in CHANGELOG.md, then the requirements and the downloads. They are
+    # assembled from literal (single-quoted) fragments: a here-string once escaped its Markdown
+    # backticks with backslashes, which PowerShell reads as an escape of the character after it --
+    # so the published v8.1.0 notes showed "\$sha\" where the checksum should have been.
+    $highlights = @(Get-ReleaseHighlights -ForVersion $Version)
     $notes = @(
-        "# Steam Achievement Manager v$Version",
+        "## Steam Achievement Manager $Version",
         '',
-        $section,
+        'A clean, lightweight Windows application for managing Steam achievements and statistics.',
         '',
-        '## Package',
+        '### What''s new',
+        ''
+    ) + $highlights + @(
         '',
-        ('- **Archive**: `{0}` ({1:N0} bytes)' -f (Split-Path -Leaf $ZipPath), $zipInfo.Length),
-        '- **Layout**: both executables in one folder; extract the whole archive and run `SAM.Picker.exe`',
-        '- **Runtime**: framework-dependent; requires the .NET 10 Desktop Runtime **(x86)**',
-        ('- **SHA-256**: `{0}`' -f $sha)
+        '### Requirements',
+        '',
+        '- Windows 11 or Windows 10.',
+        '- The [.NET 10 Desktop Runtime, x86](https://dotnet.microsoft.com/download/dotnet/10.0), even on 64-bit Windows.',
+        '- Steam, running and signed in.',
+        '',
+        '### Downloads',
+        '',
+        ('- `{0}`: extract it and run `SAM.Picker.exe`.' -f (Split-Path -Leaf $ZipPath)),
+        ('- `{0}`: its SHA-256 checksum.' -f (Split-Path -Leaf $ShaPath))
     ) -join "`n"
 
     Set-Content -LiteralPath $ReleaseNotesPath -Value $notes -Encoding utf8
@@ -666,7 +712,7 @@ try {
     Invoke-NativeChecked gh @(
         'release', 'create', $Tag, $ZipPath, $ShaPath,
         '--repo', "$ExpectedGitHubOwner/$ExpectedRepoName",
-        '--title', "Steam Achievement Manager v$Version",
+        '--title', "Steam Achievement Manager $Version",
         '--notes-file', $ReleaseNotesPath,
         '--verify-tag',
         '--latest'

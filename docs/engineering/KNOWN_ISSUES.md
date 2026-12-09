@@ -19,4 +19,7 @@ Resolved in 9.0.0: KI-8, .NET 8 out of support. SAM runs on .NET 10 LTS (DECISIO
 need .NET 8.
 
 Archives published before 8.3.0 name the folder they were built in, under the builder's user profile, inside each
-assembly. Fixed for 8.3.0 and later (DECISIONS 17); the earlier archives are unchanged.
+assembly. Fixed for 8.3.0 and later (DECISIONS 17); the earlier archives are unchanged. The Git history holds the
+same: the 7.2.0 to 8.2.0 archives and the 8.0.0 and 8.1.0 binaries that release commits added (removed from the
+tree since), and the 8.1.0 release script. Nothing in them is secret; removing them would mean rewriting published
+history and release assets, which only the owner can decide.

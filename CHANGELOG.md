@@ -7,7 +7,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Internal / Engineering
+
+- Every GitHub release, back to 7.0.0, has the same title (`Steam Achievement Manager <version>`) and the same
+  short notes: what's new, requirements, downloads. `release.ps1` takes *What's new* from the `### Highlights`
+  list at the top of the version's section here.
+- The README is shorter; two ReSharper settings files inherited from the upstream project are removed; and
+  `.gitignore` also keeps out local secrets, editor leftovers and AI tool settings.
+
 ## [9.0.0] - 2026-12-09
+
+### Highlights
+
+- SAM runs on .NET 10, Microsoft's long-term support release.
+- The account badge reads your name and avatar from the Steam client, and follows changes while SAM is open.
+- Signing out or switching Steam accounts shows within two seconds.
+- The picker starts with less than half the memory allocations, and less CPU.
+- SAM loads Windows system libraries only from System32.
 
 ### Changed
 

@@ -2,18 +2,19 @@
 
 ## Supported Versions
 
-Security fixes are made against the current `8.3.x` line only. Earlier releases are not
+Security fixes are made against the current `9.0.x` line only. Earlier releases are not
 maintained and receive no backported fixes; please check that a problem still occurs in the
 latest release before reporting it.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 8.3.x   | :white_check_mark: |
+| 9.0.x   | :white_check_mark: |
+| 8.3.x   | :x:                |
 | < 8.3   | :x:                |
 
-SAM 8.3.x runs on .NET 8, which Microsoft stopped supporting on 10 November 2026: flaws in the
-.NET 8 runtime itself are no longer fixed. Moving to .NET 10 is tracked as KI-8 in
-[docs/engineering/KNOWN_ISSUES.md](docs/engineering/KNOWN_ISSUES.md).
+SAM 8.3.x and earlier run on .NET 8, which Microsoft stopped supporting on 10 November 2026: flaws in
+the .NET 8 runtime itself are no longer fixed. SAM 9.0.0 runs on .NET 10, supported until
+November 2028; update to it.
 
 ## Reporting a Vulnerability
 

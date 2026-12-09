@@ -7,11 +7,16 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-09
+
 ### Changed
 
 - **SAM runs on .NET 10**, the current long-term-support release, supported by Microsoft until
   November 2028. .NET 8, which 8.3.0 and earlier need, went out of support on 10 November 2026.
-  Install the .NET 10 Desktop Runtime (x86); SAM no longer uses the .NET 8 one.
+  Install the .NET 10 Desktop Runtime (x86); SAM no longer uses the .NET 8 one. The newer runtime
+  takes longer to open a window: each of SAM's windows appears about 70 ms later than in 8.3.0.
+  Built from the same code, SAM opened its windows 77 ms sooner on .NET 8 than on .NET 10 (median of
+  10 paired starts, later on .NET 10 in all 10), so this is the runtime's cost, not SAM's.
 - **The account badge reads the account from Steam itself.** The persona name and avatar come from
   the running Steam client and follow a rename or a new avatar while SAM is open, instead of from
   `loginusers.vdf`, Steam's avatar cache and its content servers. The chip shows the name; the
@@ -20,6 +25,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   every second. Signed out, the badge says so until the same account is back; signed in to another
   account, both windows go offline and ask for a restart, since everything on screen belongs to the
   first account. One odd reading is not enough: the change has to be seen twice in a row.
+
+### Improved
+
+- **The picker does less work to start.** It reads the 97,000-game list in one forward pass instead
+  of building a document tree from it, updates the ownership count ten times a second instead of
+  about 180 times per start, and both programs ship precompiled (ReadyToRun) with tiered PGO off.
+  Against 8.3.0 on the same machine, 12 alternating starts each (medians): the game list is ready
+  after 2.43 s instead of 2.49 s (90th percentile 2.47 s against 2.54 s, worst 2.69 s against
+  2.57 s), with 7.0 MB of managed allocations instead of 16.0 MB, one garbage collection instead of
+  two, and 1.73 s of CPU instead of 1.85 s. Three seconds later the picker holds 114.6 MB of working
+  set instead of 128.9 MB. The game window allocates 4.97 MB instead of 5.17 MB and reads a game's
+  schema in 9 ms instead of 22.
 
 ### Security
 
@@ -31,6 +48,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Internal / Engineering
 
+- The game list reader keeps the XPath reader it replaced as its reference in `GameCatalogTests`: 49
+  hand-picked and 3,000 random documents, valid and damaged, must read the same, and a 100,000-game
+  list must cost under 2 MB of allocations. `GameLibraryViewModelTests` checks that the scan's status
+  line changes at most every 100 ms while the scan still yields after every slice. Each test was
+  shown to fail against a deliberately broken copy of the code. How start-up is measured:
+  `docs/engineering/TESTING.md`.
+- The SteamReal suite passed on the .NET 10 build against Spacewar; every write was undone and read
+  back (`docs/engineering/STEAM_INTEGRATION.md`, test ledger).
 - `SteamFriends017` (persona name, medium avatar) and the `PersonaStateChange` and `AvatarImageLoaded`
   callbacks, checked against Steamworks SDK 1.61 and Proton 10.0. `SteamInteropTests` pins their layouts and
   calls the wrapper through native stand-ins in its vtable; `SteamAccountViewModelTests`, `SteamAvatarTests`
@@ -606,7 +631,8 @@ A rewrite of the upstream project on .NET 8 and WPF.
 - Automatic Steam pipe disconnection detection that gates destructive commands once the
   connection is lost.
 
-[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.3.0...HEAD
+[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v9.0.0...HEAD
+[9.0.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.3.0...v9.0.0
 [8.3.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.0.0...v8.1.0

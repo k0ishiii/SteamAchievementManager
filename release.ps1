@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 # CONFIGURATION
 # ============================================================
 
-$Version = '8.3.0'
+$Version = '9.0.0'
 $Tag = "v$Version"
 
 $ExpectedGitHubOwner = 'k0ishiii'

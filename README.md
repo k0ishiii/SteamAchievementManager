@@ -36,7 +36,7 @@ by Rick Gibbed, rebuilt on .NET 10 and WPF. It is not made or endorsed by the or
 ## Install
 
 1. From [Releases](https://github.com/k0ishiii/SteamAchievementManager/releases), download
-   `SteamAchievementManager-8.3.0-win-x86.zip` and its `.sha256` file. The repository is private: the page
+   `SteamAchievementManager-9.0.0-win-x86.zip` and its `.sha256` file. The repository is private: the page
    opens only for accounts with access to it.
 2. Extract the whole archive into a folder of its own, outside the Steam folder; SAM refuses to run from
    Steam's folder. Keep `SAM.Picker.exe` and `SAM.Game.exe` together.
@@ -46,7 +46,7 @@ by Rick Gibbed, rebuilt on .NET 10 and WPF. It is not made or endorsed by the or
 To check the download, compare the output of this command with the first field of the `.sha256` file:
 
 ```powershell
-(Get-FileHash .\SteamAchievementManager-8.3.0-win-x86.zip -Algorithm SHA256).Hash
+(Get-FileHash .\SteamAchievementManager-9.0.0-win-x86.zip -Algorithm SHA256).Hash
 ```
 
 There is no installer and nothing goes into the registry. The game list and game artwork are cached in

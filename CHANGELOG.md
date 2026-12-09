@@ -9,6 +9,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Internal / Engineering
 
+- The repository is public. Its history was rewritten first, to remove personal information, and the download
+  files of 7.0.0 to 8.2.0 were rebuilt from the same source without the folder they used to name. The notes of
+  every release before 9.0.0 now mark it as a legacy release that needs .NET 8.
+- The README is rebuilt around a screenshot of SAM 9.0.0, and `SECURITY.md` takes reports only through GitHub's
+  private vulnerability reporting.
 - Every GitHub release, back to 7.0.0, has the same title (`Steam Achievement Manager <version>`) and the same
   short notes: what's new, requirements, downloads. `release.ps1` takes *What's new* from the `### Highlights`
   list at the top of the version's section here.

@@ -4,31 +4,33 @@ Single source of truth for where the project stands. Update it after every miles
 
 ## Release
 - **Current release:** v9.0.0 (2026-12-09), the first on .NET 10. Tag `v9.0.0` (annotated) on
-  `7b27bdaacb6497a846dff40a490cc145c2cf6d21`, where CI passed for the pull request and for the push to `master`;
-  `SteamAchievementManager-9.0.0-win-x86.zip`, 837,671 bytes, SHA-256
+  `101203f5bd5f0eb76190f351b61f8660f7802d7a`; `SteamAchievementManager-9.0.0-win-x86.zip`, 837,671 bytes, SHA-256
   `f0f31b413d0111939c3cf3ae3880ff651ca1684b3aab34254eb692d6aff14ae8`. Downloaded again into an empty folder: the
   hash matches the `.sha256` file and GitHub's digest, the 15 files are the ones checked before publishing, and
   both programs start against the signed-in account and exit with code 0.
-- **Previous release:** v8.3.0 (2026-12-05), the last on .NET 8. Tag `v8.3.0` (annotated) on
-  `bcc0c843641b77b6b0c1a05c1847af1927941013`; `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
-  `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`. Checked unchanged on 2026-12-09.
+- **Legacy releases:** 7.0.0 to 8.3.0 need .NET 8, out of support since 2026-11-10; their notes open with a
+  legacy notice. v8.3.0 (2026-12-05), the last on .NET 8: tag `v8.3.0` (annotated) on
+  `313da197d1b8314ef16aa301d0aa763e3157ae40`; `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
+  `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`, unchanged. The 7.0.0 to 8.2.0 download
+  files were rebuilt on 2026-12-09 (DECISIONS 25).
 
 ## Repository
-- `k0ishiii/SteamAchievementManager`: private, not a fork, default branch `master`, zlib licence detected.
-- About: *A clean, lightweight Windows app for managing Steam achievements and stats.*; topics `dotnet`, `steam`,
-  `steam-achievements`, `windows`, `wpf`; no homepage; the Projects tab is off (there were none). Every release,
-  7.0.0 to 9.0.0, is titled `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`);
-  their tags and assets are unchanged (2026-12-09).
+- `k0ishiii/SteamAchievementManager`: public since 2026-12-09, not a fork, default branch `master`, zlib licence
+  detected. It was created from the rewritten history (DECISIONS 24) and holds `master` and the release tags.
+- About: *A minimal Windows app for managing Steam achievements and statistics.*; topics `dotnet`, `steam`,
+  `steam-achievements`, `windows`, `wpf`; no homepage; Wiki, Projects and Discussions off. The social preview is
+  `docs/assets/social-preview.png`, uploaded in the repository settings. Every release, 7.0.0 to 9.0.0, is titled
+  `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`).
 - `.github` holds two files. `workflows/ci.yml` builds Debug and Release for x86, checks the packages for known
   vulnerabilities and runs the tests (SteamReal left out) on every pull request and push to `master`.
   `dependabot.yml` opens weekly NuGet and monthly Actions update pull requests, which that CI then checks.
 - Commit identity: repo-local `k0ishiii <252563615+k0ishiii@users.noreply.github.com>`. No AI co-author trailers,
   no AI collaborators; the owner is the only collaborator.
-- On: Issues (`security` label for SECURITY.md reports), Dependabot alerts, security updates and version
-  updates, Actions limited to GitHub-owned actions with read-only workflow tokens (DECISIONS 20).
-- Not available to a private repository on the Free plan: branch protection and rulesets, secret scanning and
-  push protection, private vulnerability reporting and security advisories, code scanning. Substitutes: CI on
-  every pull request, `gitleaks` before every commit and release, the reporting route in `SECURITY.md`.
+- On: Issues; Dependabot alerts, security updates and version updates; secret scanning and push protection;
+  private vulnerability reporting, the only route in `SECURITY.md`; code scanning's default setup (CodeQL); a
+  ruleset on `master` that blocks deletion and force pushes and requires the CI checks; Actions limited to
+  GitHub-owned actions with read-only workflow tokens (DECISIONS 20), with approval for workflows from first-time
+  contributors; automatic deletion of merged branches. `gitleaks` still runs before every commit and release.
 
 ## Completed for 9.0.0
 | Area | Result |
@@ -38,8 +40,16 @@ Single source of truth for where the project stands. Update it after every miles
 | Performance | measured first; game list read forward-only, the scan's status line throttled, ReadyToRun, tiered PGO off (DECISIONS 23). Against 8.3.0 in `CHANGELOG.md` |
 | Security | Windows DLLs from System32 only; no account files read; `gitleaks` clean over the whole history; no vulnerable packages |
 | Real Steam | the whole SteamReal suite passed on the .NET 10 build against Spacewar, every write undone and read back (`STEAM_INTEGRATION.md` ledger) |
-| Repository | AI files, dormant CI and committed archives removed (pull request 14); automatic deletion of merged branches turned on (2026-12-09) |
+| Repository | AI files, dormant CI and committed archives removed (pull request 14 of the private repository); automatic deletion of merged branches turned on (2026-12-09) |
 | Documentation | README shortened; release process, testing (start-up measurement), known issues and this file brought up to date |
+
+## Completed for the public launch (2026-12-09)
+| Area | Result |
+|---|---|
+| History | rewritten before going public: personal information replaced, committed archives and binaries removed; the upstream commits keep their hashes and signatures, and every author and date is kept (DECISIONS 24) |
+| Releases | 7.0.0 to 8.2.0 download files rebuilt and compared with the originals file by file; legacy notices on 7.0.0 to 8.3.0; 9.0.0 is the latest release (DECISIONS 25) |
+| Presentation | README rebuilt around a screenshot of SAM 9.0.0 on Spacewar, account badge masked; social preview, About and topics |
+| Security | private vulnerability reporting, secret scanning, push protection, CodeQL default setup, ruleset on `master` |
 
 ## Known limitations
 - `KNOWN_ISSUES.md`: KI-3 (callback payload size unchecked), KI-6 (150 % scaling not yet seen on screen), KI-7 (a
@@ -48,20 +58,15 @@ Single source of truth for where the project stands. Update it after every miles
   opened its windows 77 ms sooner on .NET 8 (`CHANGELOG.md`, 9.0.0).
 - No `global.json`: a local build uses the newest SDK installed to target .NET 10 (11.0.101 built the 9.0.0
   package); CI uses the newest x86 .NET 10 SDK (10.0.405 for 9.0.0). Both pass the full suite.
-- Archives published before 8.3.0, and the Git history up to then, name the folder they were built in
-  (DECISIONS 17, `KNOWN_ISSUES.md`).
 
 ## Remaining technical work
 1. KI-6: look at both windows once at 150 % display scaling.
 2. KI-3: record the payload size real Steam sends for each callback SAM handles, then check it before marshalling.
 
 ## Deferred: owner decisions
-- Visibility stays private. Making the repository public would make code scanning, secret scanning, push
-  protection, private vulnerability reporting and branch protection available; `SECURITY.md` says what to change
-  first.
 - Assembly metadata keeps the upstream values (`Company` and `Authors` Gibbed, `RepositoryUrl` the upstream
   repository). Changing them is a question of attribution, not of correctness.
-- Branches merged before automatic deletion was turned on are kept, locally and on GitHub: deleting them needs the
-  owner's approval.
+- The private repository's branches, all merged into `master`, and its pull requests were not carried over to the
+  public one.
 - Account checks the CLI token cannot read (two-factor methods, SSH and signing keys, OAuth apps, personal access
   tokens, e-mail settings) are done by hand in the GitHub settings pages.

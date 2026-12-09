@@ -18,17 +18,11 @@ November 2028; update to it.
 
 ## Reporting a Vulnerability
 
-The repository is private: only the people who have access to it can read this policy, see its
-issues or report anything. GitHub's private vulnerability reporting and repository security
-advisories are not available to a private repository on the free plan.
-
-Report a suspected vulnerability in an issue with the **security** label. Say which version is
-affected, how to reproduce the problem and what it would let an attacker do, and leave out
-anything secret: no passwords, tokens or Steam login files. Everyone with access to the
-repository can see its issues, and they would become public if the repository ever did.
-
-Before the repository is made public, private vulnerability reporting is to be turned on and
-this section rewritten to make it the only channel.
+Report a suspected vulnerability privately, through GitHub's
+[private vulnerability reporting](https://github.com/k0ishiii/SteamAchievementManager/security/advisories/new)
+(the **Security** tab, then **Report a vulnerability**), not in a public issue. Say which version is
+affected, how to reproduce the problem and what it would let an attacker do, and leave out anything
+secret: no passwords, tokens or Steam login files.
 
 There is no fixed response time. A report is acknowledged, then answered with a request for
 more detail or a plan for a fix.

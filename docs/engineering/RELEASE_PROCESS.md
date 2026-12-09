@@ -35,6 +35,9 @@ statistics.*, then *What's new*, *Requirements* (Windows, the .NET Desktop Runti
 and *Downloads* (the archive and its checksum file). *What's new* is the `### Highlights` list at the top of the
 version's changelog section: one to six short items, one sentence or two each, about what a user notices. The
 rest of the section stays in the changelog. `release.ps1` refuses a version without highlights before it builds.
+Releases before 9.0.0 also open with a legacy notice, because they need .NET 8, and 7.0.0 to 8.2.0 end with
+*Rebuilt download files*: why their files were replaced, the commit and SDK they were rebuilt from, and their
+SHA-256 checksums (DECISIONS 25).
 
 ## Verify before publishing
 1. Extract the ZIP into a new empty folder; check that both executables start (Steam may be closed: the picker

@@ -16,7 +16,8 @@ Short records of choices that are easy to second-guess later. Newest last.
    Deliberate and tested (`AchievementViewModelTests`): users look hidden achievements up by name.
 7. **Repository stays private** (owner's choice). Consequence on the Free plan: no branch protection, rulesets or
    code scanning. The CodeQL workflow, which could only run on a public repository, was removed in 9.0.0; made
-   public, the repository can turn on code scanning's default setup, which needs no workflow file.
+   public, the repository can turn on code scanning's default setup, which needs no workflow file. Superseded by
+   24.
 8. **Not a fork.** The repository was created standalone with gibbed's full history; the original authors'
    commits, the zlib licence and their copyright notices are kept.
 9. **Commit identity** is the owner's account (`k0ishiii`, GitHub noreply address), configured per repository;
@@ -82,3 +83,22 @@ Short records of choices that are easy to second-guess later. Newest last.
     appeared it cost 0.55 s of CPU (2.86 against 2.31 s) and 7 MB of working set (121.8 against 114.8 MB),
     and the list appeared no sooner with it: the median difference between paired starts was 10 ms. Neither
     setting changes what SAM does. Only the published package is precompiled, not the builds the tests use.
+24. **Public repository, rewritten history** (2026-12-09, owner's choice; replaces 7). Before the repository went
+    public its history was rewritten: the release archives and binaries that commits had added were removed, and
+    personal information in files and commit messages was replaced (the folder releases were built in, under the
+    builder's user profile, and an earlier account name, now `k0ishiii`). The 73 commits before the first such
+    change, the upstream history among them, are the original commits with their original hashes and
+    signatures; the rest keep their authors, dates and messages under new hashes. The private repository, whose
+    pull request references still held the old commits, was deleted, and a new one was created from the
+    rewritten history with `master` and the release tags.
+25. **Historical release files rebuilt** (2026-12-09). Every assembly in the 7.0.0 to 8.2.0 downloads named the
+    folder it was built in. Each release was rebuilt in a neutral folder from the commit it had been built from,
+    found from the source hashes in its PDBs (8.2.0, shipped without PDBs: its tag, confirmed by identical IL).
+    7.x used the .NET 10 SDK, whose compiler emits the same IL as the original one; 8.x used the .NET 8 SDK
+    8.0.428, which has the compiler they were built with, because the .NET 10 compiler emits three methods
+    differently. Where the newer SDK writes `runtimeconfig.json` differently (7.0.0 to 7.2.3: it leaves out the
+    BinaryFormatter switch) the original file was kept, so no release changed its runtime requirements. Each file
+    was compared with the original: IL, metadata, resources, version information and runtime settings are
+    identical; build paths, the commit stamp, tool version stamps and the launcher (.NET 8.0.34's unmodified
+    `apphost`) differ. Both programs of every original and rebuilt release were started against Steam and opened
+    Spacewar alike. Releases before 9.0.0 need .NET 8 and are marked as legacy in their notes.

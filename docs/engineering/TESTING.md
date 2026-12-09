@@ -91,13 +91,14 @@ dotnet build SAM.sln -c Debug -p:Platform=x86 -p:AnalysisMode=All -p:GenerateDoc
 ```
 
 Compare the log with one built from the commit before the change, by file, rule and message rather than by line
-number: a change should add nothing it cannot explain. On .NET 10 the pass reports 551 warnings and no errors
-(536 on .NET 8; .NET 10's analyzers add CA1515 and CA2263), all reviewed:
+number: a change should add nothing it cannot explain. At 9.0.0 the pass reports 601 warnings and no errors (551
+at the move to .NET 10, whose analyzers add CA1515 and CA2263 to the 536 of .NET 8), all reviewed:
 - Design and style rules the code does not follow on purpose: delegate-typed events, visible fields in the Steam
-  wrapper, schema and key-value types, equality members on interop structs, catch-all handlers where a failure
-  must be reported or survived rather than end the program (callback pump, start-up, crash guard, commands,
-  cache, file and image work), public types in the shells that could be internal (CA1515; the tests use most of
-  them), naming, and suggested rewrites such as `ThrowIfNull` and generic overloads (CA2263).
+  wrapper, schema and key-value types, equality members on interop structs and small result types such as
+  `AvatarRead`, catch-all handlers where a failure must be reported or survived rather than end the program
+  (callback pump, start-up, crash guard, commands, cache, file and image work, the account badge's reads),
+  public types in the shells that could be internal (CA1515; the tests use most of them), naming, and
+  suggested rewrites such as `ThrowIfNull` and generic overloads (CA2263).
 - False positives: CA1508 in `Client` (`CreateInterface` returns null when Steam lacks the interface); CA2000 on
   the game guard's mutex and the downloader's handler, which their owners dispose; CA2213 and CA1001 on
   `CancellationTokenSource` and `SemaphoreSlim` fields that are cancelled but not disposed, so that work still
@@ -105,10 +106,25 @@ number: a change should add nothing it cannot explain. On .NET 10 the pass repor
 - Choices: CA1305, unlock times shown in the user's own date format; CA5399, certificate revocation not checked
   online, the .NET default: SAM downloads a public game list and public artwork, and a check would add requests
   to the certificate authorities and one more way for downloads to fail.
-- In the tests, mostly CA2000 (objects a test lets go) and CA1307 (string comparisons without a
-  `StringComparison`); none of it ships.
+- In the tests, mostly CA2000 (objects a test lets go), CA1307 (string comparisons without a
+  `StringComparison`) and CA5394 (`Random` builds test documents, never anything secret); none of it ships.
 
 CA5392 stays at zero: every P/Invoke loads its DLL from System32 only, and `NativeImportTests` checks it.
+
+## Measuring start-up
+A change made for speed or memory is measured before and after, never estimated; the 9.0.0 figures are in
+`DECISIONS.md` (23) and `CHANGELOG.md`. The method, so that later measurements compare:
+- Measure the packages users get (`release.ps1 -PackageOnly`), each extracted into a folder of its own, with Steam
+  running and signed in and nothing heavy running beside them. The game window opens Spacewar (480), read only.
+- A startup hook (`DOTNET_STARTUP_HOOKS`; a measuring tool, never part of SAM) counts from the moment the process
+  was started. It watches the shell's `Status` to time each load phase and the ready list, and records managed
+  allocations, collections, JIT, CPU and memory when the list is ready and three seconds later.
+- From outside, a driver records when the main window appears and keeps sending it `WM_NULL`, timing how long the
+  UI thread takes to answer; no answer may take 50 ms. It then closes the window as a user would and times the
+  exit.
+- The builds being compared alternate start by start, 10 to 12 starts each after one warm-up start. Steam's own
+  answers vary by tens of milliseconds from one session to the next, so only builds measured in the same series
+  are compared. Report the median, the 90th percentile and the worst start.
 
 ## Checking on screen
 Automated UI tests cover layout, bindings, names and focus, but a change to what the user sees is also checked in

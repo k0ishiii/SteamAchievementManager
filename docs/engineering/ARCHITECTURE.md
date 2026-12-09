@@ -12,7 +12,8 @@ SAM.API  <-  SAM.Core  <-  SAM.UI  <-  SAM.Picker, SAM.Game        SAM.Tests -> 
 | `SAM.Picker` | game list window; launches `SAM.Game.exe <appId>` | talk to stats |
 | `SAM.Game` | one game's achievements and statistics, one window per game (`GameInstanceGuard`); started with no argument it hands over to the picker | outlive its pipe |
 
-Both shells are framework-dependent x86 executables published into one flat folder.
+Both shells are framework-dependent x86 executables, precompiled with ReadyToRun and published into one flat
+folder.
 
 ## Runtime model
 - **Thread affinity.** Every Steam call happens on the UI thread that opened the pipe. Long work yields the
@@ -31,7 +32,8 @@ Both shells are framework-dependent x86 executables published into one flat fold
   held in memory only (`STEAM_INTEGRATION.md`, "Account identity").
 - Cache: `%AppData%\SAM\Cache\<category>\<shard>\<sha256>.bin` (fallback beside the executable), atomic writes,
   90-day prune; categories `logos`, `achievements`, `lists`.
-- Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`.
+- Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`, read
+  in one forward pass with DTDs refused (`GameCatalog`).
 - Snapshots: JSON or CSV, written on request; imports are staged, never stored directly.
 
 ## Code conventions

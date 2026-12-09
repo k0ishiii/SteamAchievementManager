@@ -15,8 +15,8 @@ checked by hand), KI-5 (measured, not a problem: re-filtering and re-sorting a 2
 at the minimum window size, and a window larger than the work area (both, at 150 % on a 1080p display) is shrunk
 to fit instead of opening with its title bar above the screen (DECISIONS 18).
 
-Fixed for the next release: KI-8, .NET 8 out of support. The projects target .NET 10 LTS (DECISIONS 21); 8.3.0 and
-earlier still need .NET 8.
+Resolved in 9.0.0: KI-8, .NET 8 out of support. SAM runs on .NET 10 LTS (DECISIONS 21); 8.3.0 and earlier still
+need .NET 8.
 
 Archives published before 8.3.0 name the folder they were built in, under the builder's user profile, inside each
 assembly. Fixed for 8.3.0 and later (DECISIONS 17); the earlier archives are unchanged.

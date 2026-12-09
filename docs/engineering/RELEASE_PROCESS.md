@@ -8,17 +8,17 @@ Semantic versioning. One version, named in:
 - `Directory.Build.props`: `Version`, and `AssemblyVersion` / `FileVersion` with a fourth part `.0`;
 - `release.ps1`: `$Version`;
 - `CHANGELOG.md`: the newest section `## [x.y.z] - yyyy-mm-dd`, its compare link and the `[Unreleased]` link;
-- `README.md`: the version badge and the archive name in the checksum example.
+- `README.md`: the archive name, in the download step and the checksum example.
 
 `ReleaseMetadataTests` (category Release) fails when any of these disagree. Also update by hand: `SECURITY.md`
-when a new minor line becomes the supported one.
+when a new major or minor line becomes the supported one.
 
 ## Package
 ```powershell
 pwsh ./release.ps1 -PackageOnly
 ```
 Builds Debug and Release for x86, runs the tests (SteamReal left out by name), publishes both shells for
-`win-x86` (framework-dependent), merges them into one flat folder and verifies it: the file list, the version
+`win-x86` (framework-dependent, precompiled with ReadyToRun: DECISIONS 23), merges them into one flat folder and verifies it: the file list, the version
 stamped on every assembly, x86 images, runtime configuration, shared assemblies identical between the two shells,
 and that no file names the build folder or the user profile. It writes:
 - `release-assets/SteamAchievementManager-<v>-win-x86.zip` and `.zip.sha256` (sha256sum format, LF);

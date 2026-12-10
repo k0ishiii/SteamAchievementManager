@@ -32,7 +32,15 @@ Every test class carries `[Trait(TestCategory.Name, TestCategory.X)]` (`SAM.Test
 verdict until the test raises it; `SimulateDisconnect()`), `FakeLibrary` (games, ownership, disconnects); both derive from `FakeSteamAccount` (the signed-in account, persona
 name, avatar reads and the account callbacks),
 `FakeDialogService`, and `CultureScope` for locale-sensitive tests. Nothing in the suite reaches Steam or the
-network.
+network, or changes anything in the user's SAM folder.
+
+## Cache folder
+`SAM.Tests/TestCacheRoot.cs` runs before any test and points every cache at a folder of the run's own,
+`%TEMP%\SAM.Tests\Cache-<process>-<id>`, removed when the test process exits; a folder left by a killed run
+is removed by a run a day later. No test writes, deletes or prunes anything in `%AppData%\SAM`: its fingerprint is
+the same after a full run. `CacheIsolationTests` checks the redirect, compares that fingerprint before and after
+using every kind of cache, and checks how the application chooses its own folder.
+A test that needs a cache of its own uses `TemporaryCacheCategory`, which removes its folder when disposed.
 
 ## Real Steam tests (opt-in)
 `SAM.Tests/SteamRealTests.cs`, attribute `[SteamRealFact]`: they skip unless `SAM_STEAM_REAL=1`. They need Steam

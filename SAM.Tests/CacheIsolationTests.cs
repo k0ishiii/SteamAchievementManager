@@ -1,0 +1,308 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using SAM.Core.Caching;
+using SAM.UI.Imaging;
+using Xunit;
+
+namespace SAM.Tests
+{
+    /// <summary>
+    /// The suite used to work in the user's real <c>%AppData%\SAM\Cache</c>: the caching tests
+    /// wrote and deleted folders there, resolving the cache probed it with a file, and every test
+    /// that opened a picker or manager window scheduled a prune of the real logo and icon caches.
+    /// These pin the redirect that keeps each run in a folder of its own (<see cref="TestCacheRoot"/>)
+    /// and the way the application itself still chooses its cache folder.
+    /// </summary>
+    [Trait(TestCategory.Name, TestCategory.Integration)]
+    public class CacheIsolationTests
+    {
+        private static readonly string _UsersSamFolder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "SAM");
+
+        [Fact]
+        public void TheTestRunPutsEveryCacheInAFolderOfItsOwn()
+        {
+            // Checked before anything resolves the cache: without the redirect, resolving it would
+            // probe the user's real cache folder.
+            Assert.Equal(TestCacheRoot.RunFolder, CacheLocation.RedirectedRoot);
+            Assert.Equal(new[] { TestCacheRoot.RunFolder }, CacheLocation.GetCandidates(CacheLocation.RedirectedRoot));
+
+            Assert.Equal(TestCacheRoot.RunFolder, CacheLocation.Root);
+            Assert.StartsWith(Path.GetTempPath(), CacheLocation.Root, StringComparison.OrdinalIgnoreCase);
+            Assert.False(IsInside(CacheLocation.Root, _UsersSamFolder));
+
+            // The categories the shells and the game list use, through each kind of cache.
+            Assert.Equal(Path.Combine(TestCacheRoot.RunFolder, "lists"), new DiskAssetCache("lists").RootPath);
+            using (AssetCache assets = new("achievements", 1))
+            {
+                Assert.Equal(Path.Combine(TestCacheRoot.RunFolder, "achievements"), assets.DiskCachePath);
+            }
+            using (ImageSourceCache images = new("logos", 1, 1))
+            {
+                Assert.Equal(Path.Combine(TestCacheRoot.RunFolder, "logos"), images.DiskCachePath);
+            }
+        }
+
+        [Fact]
+        public async Task UsingEveryKindOfCacheLeavesTheUsersRealCacheExactlyAsItWas()
+        {
+            var before = FingerprintOfTheUsersSamFolder();
+
+            using (TemporaryCacheCategory category = new())
+            {
+                DiskAssetCache disk = new(category.Name);
+                var key = CacheKey.FromIdentity("isolation");
+                Assert.True(await disk.WriteAsync(key, new byte[] { 1, 2, 3 }, CancellationToken.None));
+                Assert.NotNull(await disk.TryReadAsync(key, CancellationToken.None));
+                await disk.PruneAsync(TimeSpan.FromTicks(1), CancellationToken.None);
+                disk.TryRemove(key);
+
+                using AssetCache assets = new(category.Name, 1);
+                Assert.Null(await assets.GetAsync("isolation-missing", null));
+                assets.Invalidate("isolation-missing");
+            }
+
+            // Compared as a hash, so that a failure names no file of the user's.
+            Assert.True(
+                before == FingerprintOfTheUsersSamFolder(),
+                "The user's real SAM folder changed while the caches of this test were in use.");
+        }
+
+        [Fact]
+        public void ResolveCreatesAMissingFolderAndLeavesNothingInIt()
+        {
+            using TemporaryFolder folder = new();
+            var candidate = Path.Combine(folder.Path, "Cache");
+
+            Assert.Equal(candidate, CacheLocation.Resolve(new[] { candidate }));
+
+            Assert.True(Directory.Exists(candidate));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(candidate));
+        }
+
+        /// <summary>
+        /// The writability check decides: a folder that exists but takes no new file is passed
+        /// over for the next candidate, and the probe leaves nothing in either.
+        /// </summary>
+        [Fact]
+        public void ResolvePassesOverAFolderItCannotWriteToForTheNextCandidate()
+        {
+            using TemporaryFolder folder = new();
+            var locked = Directory.CreateDirectory(Path.Combine(folder.Path, "locked")).FullName;
+            var usable = Path.Combine(folder.Path, "usable");
+
+            DenyNewFiles(locked, true);
+            try
+            {
+                Assert.Equal(usable, CacheLocation.Resolve(new[] { locked, usable }));
+            }
+            finally
+            {
+                DenyNewFiles(locked, false);
+            }
+
+            Assert.Empty(Directory.EnumerateFileSystemEntries(locked));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(usable));
+        }
+
+        /// <summary>
+        /// With nothing usable the disk cache is off, rather than moved somewhere nobody chose: a
+        /// redirect that cannot be used never falls back to the user's profile.
+        /// </summary>
+        [Fact]
+        public void ResolveTurnsTheDiskCacheOffWhenNoCandidateCanBeUsed()
+        {
+            using TemporaryFolder folder = new();
+            var file = Path.Combine(folder.Path, "a-file");
+            File.WriteAllBytes(file, new byte[] { 0 });
+            var locked = Directory.CreateDirectory(Path.Combine(folder.Path, "locked")).FullName;
+
+            DenyNewFiles(locked, true);
+            try
+            {
+                Assert.Null(CacheLocation.Resolve(new[] { file, locked }));
+            }
+            finally
+            {
+                DenyNewFiles(locked, false);
+            }
+
+            Assert.Equal(new[] { file, locked }.OrderBy(x => x, StringComparer.Ordinal), Directory.EnumerateFileSystemEntries(folder.Path).OrderBy(x => x, StringComparer.Ordinal));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(locked));
+        }
+
+        [Fact]
+        public void WithoutARedirectTheApplicationUsesItsProfileFolderFirstAndTheFolderBesideItSecond()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    Path.Combine(_UsersSamFolder, "Cache"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Cache"),
+                },
+                CacheLocation.GetCandidates(null));
+        }
+
+        [Fact]
+        public async Task CachesOfDifferentTestsKeepTheirEntriesApartUnderConcurrentUse()
+        {
+            using TemporaryCacheCategory first = new();
+            using TemporaryCacheCategory second = new();
+            DiskAssetCache firstCache = new(first.Name);
+            DiskAssetCache secondCache = new(second.Name);
+            var keys = Enumerable.Range(0, 16).Select(i => CacheKey.FromIdentity("shared-" + i)).ToArray();
+
+            // The same keys, written by both at once with different contents.
+            await Task.WhenAll(keys.SelectMany(key => new[]
+            {
+                Task.Run(() => firstCache.WriteAsync(key, new byte[] { 1 }, CancellationToken.None)),
+                Task.Run(() => secondCache.WriteAsync(key, new byte[] { 2 }, CancellationToken.None)),
+            }));
+
+            foreach (var key in keys)
+            {
+                Assert.Equal(new byte[] { 1 }, await firstCache.TryReadAsync(key, CancellationToken.None));
+                Assert.Equal(new byte[] { 2 }, await secondCache.TryReadAsync(key, CancellationToken.None));
+            }
+
+            // Pruning one takes everything of its own and nothing of the other's.
+            Assert.Equal(keys.Length, await firstCache.PruneAsync(TimeSpan.FromTicks(1), CancellationToken.None));
+            foreach (var key in keys)
+            {
+                Assert.Null(await firstCache.TryReadAsync(key, CancellationToken.None));
+                Assert.Equal(new byte[] { 2 }, await secondCache.TryReadAsync(key, CancellationToken.None));
+            }
+        }
+
+        [Fact]
+        public async Task ATemporaryCategoryTakesEverythingItHeldWithIt()
+        {
+            string path;
+            using (TemporaryCacheCategory category = new())
+            {
+                DiskAssetCache cache = new(category.Name);
+                Assert.True(await cache.WriteAsync(CacheKey.FromIdentity("a"), new byte[] { 1 }, CancellationToken.None));
+                Assert.True(await cache.WriteAsync(CacheKey.FromIdentity("b"), new byte[] { 2 }, CancellationToken.None));
+                path = cache.RootPath;
+                Assert.True(Directory.Exists(path));
+            }
+
+            Assert.False(Directory.Exists(path));
+        }
+
+        [Fact]
+        public void OnlyRunFoldersOlderThanADayAreSweptAway()
+        {
+            using TemporaryFolder parent = new();
+            var now = DateTime.UtcNow;
+            var stale = MakeFolder(parent.Path, "Cache-1-stale", now.AddDays(-2));
+            var recent = MakeFolder(parent.Path, "Cache-2-recent", now.AddHours(-1));
+            var unrelated = MakeFolder(parent.Path, "Other-stale", now.AddDays(-2));
+
+            Assert.Equal(1, TestCacheRoot.RemoveStaleRuns(parent.Path, now));
+
+            Assert.False(Directory.Exists(stale));
+            Assert.True(Directory.Exists(recent));
+            Assert.True(Directory.Exists(unrelated));
+            Assert.Equal(0, TestCacheRoot.RemoveStaleRuns(Path.Combine(parent.Path, "missing"), now));
+        }
+
+        [Fact]
+        public async Task ACancelledWriteLeavesNoTemporaryFileBehind()
+        {
+            using TemporaryCacheCategory category = new();
+            DiskAssetCache cache = new(category.Name);
+            using CancellationTokenSource cancelled = new();
+            cancelled.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => cache.WriteAsync(CacheKey.FromIdentity("cancelled"), new byte[4096], cancelled.Token));
+
+            Assert.Empty(Directory.EnumerateFiles(cache.RootPath, "*", SearchOption.AllDirectories));
+        }
+
+        [Fact]
+        public async Task AWriteThatFailsLeavesNoTemporaryFileBehind()
+        {
+            using TemporaryCacheCategory category = new();
+            DiskAssetCache cache = new(category.Name);
+            var key = CacheKey.FromIdentity("blocked");
+
+            // A folder where the entry has to go: the rename that publishes the write fails.
+            Directory.CreateDirectory(cache.GetEntryPath(key));
+
+            Assert.False(await cache.WriteAsync(key, new byte[] { 1, 2, 3 }, CancellationToken.None));
+
+            Assert.Empty(Directory.EnumerateFiles(cache.RootPath, "*", SearchOption.AllDirectories));
+        }
+
+        private static bool IsInside(string path, string folder)
+        {
+            var relative = Path.GetRelativePath(folder, path);
+            return relative == "." || (relative.StartsWith("..", StringComparison.Ordinal) == false && Path.IsPathRooted(relative) == false);
+        }
+
+        private static string MakeFolder(string parent, string name, DateTime lastWriteUtc)
+        {
+            var folder = Path.Combine(parent, name);
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "entry.bin"), new byte[] { 0 });
+            Directory.SetLastWriteTimeUtc(folder, lastWriteUtc);
+            return folder;
+        }
+
+        /// <summary>
+        /// Adds, or takes back, a rule that denies this account new files in
+        /// <paramref name="folder"/>: an existing folder that takes no write, the shape of a
+        /// locked-down profile.
+        /// </summary>
+        private static void DenyNewFiles(string folder, bool deny)
+        {
+            DirectoryInfo info = new(folder);
+            var security = info.GetAccessControl();
+            FileSystemAccessRule rule = new(
+                WindowsIdentity.GetCurrent().User,
+                FileSystemRights.CreateFiles,
+                AccessControlType.Deny);
+            if (deny == true)
+            {
+                security.AddAccessRule(rule);
+            }
+            else
+            {
+                security.RemoveAccessRule(rule);
+            }
+            info.SetAccessControl(security);
+        }
+
+        /// <summary>
+        /// Every folder and file under the user's real SAM folder, with its size and last write
+        /// time, hashed: names never leave this method.
+        /// </summary>
+        private static string FingerprintOfTheUsersSamFolder()
+        {
+            if (Directory.Exists(_UsersSamFolder) == false)
+            {
+                return "absent";
+            }
+
+            List<string> lines = new() { "." + "|" + Directory.GetLastWriteTimeUtc(_UsersSamFolder).Ticks };
+            foreach (var entry in new DirectoryInfo(_UsersSamFolder).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+            {
+                var length = entry is FileInfo file ? file.Length : -1;
+                lines.Add(Path.GetRelativePath(_UsersSamFolder, entry.FullName) + "|" + length + "|" + entry.LastWriteTimeUtc.Ticks);
+            }
+            lines.Sort(StringComparer.Ordinal);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
+        }
+    }
+}

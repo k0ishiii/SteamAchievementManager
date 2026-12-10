@@ -39,6 +39,7 @@ namespace SAM.Core.Caching
         private static readonly object _Lock = new();
         private static bool _IsResolved;
         private static string _Root;
+        private static string _RedirectedRoot;
 
         /// <summary>
         /// The cache root, or <see langword="null"/> when no writable location exists. A
@@ -52,11 +53,46 @@ namespace SAM.Core.Caching
                 {
                     if (_IsResolved == false)
                     {
-                        _Root = Resolve();
+                        _Root = Resolve(GetCandidates(_RedirectedRoot));
                         _IsResolved = true;
                     }
                     return _Root;
                 }
+            }
+        }
+
+        /// <summary>
+        /// The folder set by <see cref="RedirectForTests"/>, or <see langword="null"/> in the
+        /// application, which never sets one.
+        /// </summary>
+        internal static string RedirectedRoot
+        {
+            get
+            {
+                lock (_Lock)
+                {
+                    return _RedirectedRoot;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Puts every cache in <paramref name="root"/> and nowhere else, and forgets the
+        /// location resolved so far. The test assembly calls this before any test runs, so that
+        /// no test reads, writes or prunes the user's real cache.
+        /// </summary>
+        internal static void RedirectForTests(string root)
+        {
+            if (string.IsNullOrEmpty(root) == true)
+            {
+                throw new ArgumentNullException(nameof(root));
+            }
+
+            lock (_Lock)
+            {
+                _RedirectedRoot = root;
+                _Root = null;
+                _IsResolved = false;
             }
         }
 
@@ -73,9 +109,24 @@ namespace SAM.Core.Caching
                 : Path.Combine(root, category);
         }
 
-        private static string Resolve()
+        /// <summary>
+        /// The folders to try, best first: only the redirect when there is one; otherwise the
+        /// user's profile, then the folder beside the executable.
+        /// </summary>
+        internal static IEnumerable<string> GetCandidates(string redirectedRoot)
         {
-            foreach (var candidate in EnumerateCandidates())
+            return redirectedRoot != null
+                ? new[] { redirectedRoot }
+                : EnumerateCandidates();
+        }
+
+        /// <summary>
+        /// The first candidate that exists or can be created, and that a file can really be
+        /// written to; <see langword="null"/> when there is none.
+        /// </summary>
+        internal static string Resolve(IEnumerable<string> candidates)
+        {
+            foreach (var candidate in candidates)
             {
                 if (string.IsNullOrEmpty(candidate) == true)
                 {

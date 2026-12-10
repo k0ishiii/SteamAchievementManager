@@ -90,7 +90,7 @@ Short records of choices that are easy to second-guess later. Newest last.
     change, the upstream history among them, are the original commits with their original hashes and
     signatures; the rest keep their authors, dates and messages under new hashes. The private repository, whose
     pull request references still held the old commits, was deleted, and a new one was created from the
-    rewritten history with `master` and the release tags.
+    rewritten history with `master` and the release tags. 27 replaced that history on 2026-12-10.
 25. **Historical release files rebuilt** (2026-12-09). Every assembly in the 7.0.0 to 8.2.0 downloads named the
     folder it was built in. Each release was rebuilt in a neutral folder from the commit it had been built from,
     found from the source hashes in its PDBs (8.2.0, shipped without PDBs: its tag, confirmed by identical IL).
@@ -104,3 +104,10 @@ Short records of choices that are easy to second-guess later. Newest last.
     Spacewar alike. Releases before 9.0.0 need .NET 8 and are marked as legacy in their notes.
 26. **Releases start at 8.0.0** (2026-12-10, owner's choice). The GitHub releases, download files and tags of
     7.0.0 to 7.2.4 were removed. 7.x was the first WPF version, on .NET 8 like 8.x, which supersedes it.
+27. **History begins at 8.0.0** (2026-12-10, owner's choice; replaces the history of 24). The repository was
+    deleted and recreated, because its history could not be replaced without a force-push and its pull request
+    references kept the old commits. Its first commit holds the source of release 8.0.0 and credits the original
+    project, its author and its licence; the upstream history stays at `gibbed/SteamAchievementManager`. The 62
+    commits after it keep their trees, authors, dates and messages under new hashes (the Dependabot commit loses
+    GitHub's signature), and the five annotated tags keep their messages and dates. The releases were recreated
+    with the same files, and their notes link the new commits.

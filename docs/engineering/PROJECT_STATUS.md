@@ -8,18 +8,18 @@ Single source of truth for where the project stands. Update it after every miles
   `f0f31b413d0111939c3cf3ae3880ff651ca1684b3aab34254eb692d6aff14ae8`. Downloaded again into an empty folder: the
   hash matches the `.sha256` file and GitHub's digest, the 15 files are the ones checked before publishing, and
   both programs start against the signed-in account and exit with code 0.
-- **Legacy releases:** 7.0.0 to 8.3.0 need .NET 8, out of support since 2026-11-10; their notes open with a
+- **Legacy releases:** 8.0.0 to 8.3.0 need .NET 8, out of support since 2026-11-10; their notes open with a
   legacy notice. v8.3.0 (2026-12-05), the last on .NET 8: tag `v8.3.0` (annotated) on
   `313da197d1b8314ef16aa301d0aa763e3157ae40`; `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
-  `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`, unchanged. The 7.0.0 to 8.2.0 download
-  files were rebuilt on 2026-12-09 (DECISIONS 25).
+  `669005725c811051249fcaac7d0dc84fe63687288cc72a40241bf310243a8374`, unchanged. The 8.0.0 to 8.2.0 download
+  files were rebuilt on 2026-12-09 (DECISIONS 25). Releases before 8.0.0 are no longer published (DECISIONS 26).
 
 ## Repository
 - `k0ishiii/SteamAchievementManager`: public since 2026-12-10, not a fork, default branch `master`, zlib licence
   detected. It was created from the rewritten history (DECISIONS 24) and holds `master` and the release tags.
 - About: *A minimal Windows app for managing Steam achievements and statistics.*; topics `dotnet`, `steam`,
   `steam-achievements`, `windows`, `wpf`; no homepage; Wiki, Projects and Discussions off. The social preview is
-  `docs/assets/social-preview.png`, uploaded in the repository settings. Every release, 7.0.0 to 9.0.0, is titled
+  `docs/assets/social-preview.png`, uploaded in the repository settings. Every release, 8.0.0 to 9.0.0, is titled
   `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`).
 - `.github` holds two files. `workflows/ci.yml` builds Debug and Release for x86, checks the packages for known
   vulnerabilities and runs the tests (SteamReal left out) on every pull request and push to `master`.
@@ -50,6 +50,13 @@ Single source of truth for where the project stands. Update it after every miles
 | Releases | 7.0.0 to 8.2.0 download files rebuilt and compared with the originals file by file; legacy notices on 7.0.0 to 8.3.0; 9.0.0 is the latest release (DECISIONS 25) |
 | Presentation | README rebuilt around a screenshot of SAM 9.0.0 on Spacewar, account badge masked; social preview, About and topics |
 | Security | private vulnerability reporting, secret scanning, push protection, CodeQL default setup, ruleset on `master` |
+
+## Completed in maintenance (2026-12-10)
+| Area | Result |
+|---|---|
+| Releases | 7.0.0 to 7.2.4 removed: releases, download files and tags (DECISIONS 26) |
+| Tests | every cache of a test run in a folder of its own; the user's `%AppData%\SAM` untouched by a full run (`TESTING.md`) |
+| Dependencies | `Microsoft.NET.Test.Sdk` 18.13.0, tests only (Dependabot) |
 
 ## Known limitations
 - `KNOWN_ISSUES.md`: KI-3 (callback payload size unchecked), KI-6 (150 % scaling not yet seen on screen), KI-7 (a

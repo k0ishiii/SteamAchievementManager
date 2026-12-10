@@ -102,3 +102,5 @@ Short records of choices that are easy to second-guess later. Newest last.
     identical; build paths, the commit stamp, tool version stamps and the launcher (.NET 8.0.34's unmodified
     `apphost`) differ. Both programs of every original and rebuilt release were started against Steam and opened
     Spacewar alike. Releases before 9.0.0 need .NET 8 and are marked as legacy in their notes.
+26. **Releases start at 8.0.0** (2026-12-10, owner's choice). The GitHub releases, download files and tags of
+    7.0.0 to 7.2.4 were removed. 7.x was the first WPF version, on .NET 8 like 8.x, which supersedes it.

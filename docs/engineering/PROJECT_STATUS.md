@@ -15,7 +15,7 @@ Single source of truth for where the project stands. Update it after every miles
   files were rebuilt on 2026-12-09 (DECISIONS 25).
 
 ## Repository
-- `k0ishiii/SteamAchievementManager`: public since 2026-12-09, not a fork, default branch `master`, zlib licence
+- `k0ishiii/SteamAchievementManager`: public since 2026-12-10, not a fork, default branch `master`, zlib licence
   detected. It was created from the rewritten history (DECISIONS 24) and holds `master` and the release tags.
 - About: *A minimal Windows app for managing Steam achievements and statistics.*; topics `dotnet`, `steam`,
   `steam-achievements`, `windows`, `wpf`; no homepage; Wiki, Projects and Discussions off. The social preview is
@@ -43,7 +43,7 @@ Single source of truth for where the project stands. Update it after every miles
 | Repository | AI files, dormant CI and committed archives removed (pull request 14 of the private repository); automatic deletion of merged branches turned on (2026-12-09) |
 | Documentation | README shortened; release process, testing (start-up measurement), known issues and this file brought up to date |
 
-## Completed for the public launch (2026-12-09)
+## Completed for the public launch (2026-12-10)
 | Area | Result |
 |---|---|
 | History | rewritten before going public: personal information replaced, committed archives and binaries removed; the upstream commits keep their hashes and signatures, and every author and date is kept (DECISIONS 24) |

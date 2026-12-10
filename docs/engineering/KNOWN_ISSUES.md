@@ -18,6 +18,6 @@ to fit instead of opening with its title bar above the screen (DECISIONS 18).
 Resolved in 9.0.0: KI-8, .NET 8 out of support. SAM runs on .NET 10 LTS (DECISIONS 21); 8.3.0 and earlier still
 need .NET 8.
 
-Resolved for the public launch (2026-12-09): the archives published before 8.3.0 named the folder they were built
+Resolved for the public launch (2026-12-10): the archives published before 8.3.0 named the folder they were built
 in, under the builder's user profile, inside each assembly. Their download files were rebuilt without it
 (DECISIONS 25), and the rewritten Git history holds neither those archives nor the folder (DECISIONS 24).

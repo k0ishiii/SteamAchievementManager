@@ -650,7 +650,14 @@
                             CornerRadius="{StaticResource Radius.Medium}"
                             Padding="10,6"
                             MaxWidth="420">
-                        <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <!-- Plain text wraps at the border's width; on one line it was cut off there. -->
+                        <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>

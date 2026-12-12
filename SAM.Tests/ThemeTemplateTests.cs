@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Xunit;
 
 namespace SAM.Tests
@@ -110,6 +111,48 @@ namespace SAM.Tests
                 {
                     host.Close();
                 }
+            });
+        }
+
+        private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var nested in VisualDescendants(child))
+                {
+                    yield return nested;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The tooltip's border stops at 420 units, and a plain string inside it was drawn on one
+        /// line, so a longer explanation was cut off mid-word: the badge of a change not yet stored
+        /// showed "Until then nothing has c" (seen on screen before 9.1.0 shipped).
+        /// </summary>
+        [Fact]
+        public void ALongTooltipWrapsInsideItsBorderInsteadOfBeingCutOff()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                ToolTip tip = new()
+                {
+                    Content = "Will be unlocked in Steam when you press Store changes. Until then nothing has changed in Steam.",
+                    Style = (Style)Application.Current.FindResource(typeof(ToolTip)),
+                };
+                tip.ApplyTemplate();
+                tip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                tip.Arrange(new Rect(tip.DesiredSize));
+
+                var border = VisualDescendants(tip).OfType<Border>().First();
+                var text = VisualDescendants(tip).OfType<TextBlock>().Single();
+                var room = border.MaxWidth - border.Padding.Left - border.Padding.Right - border.BorderThickness.Left - border.BorderThickness.Right;
+
+                Assert.Equal(TextWrapping.Wrap, text.TextWrapping);
+                Assert.True(text.DesiredSize.Width <= room, $"The text needs {text.DesiredSize.Width} units; the border has {room}.");
+                Assert.True(text.DesiredSize.Height > text.FontSize * 2, $"The text is {text.DesiredSize.Height} units high: one line.");
             });
         }
     }

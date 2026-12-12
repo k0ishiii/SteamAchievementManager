@@ -146,5 +146,94 @@ namespace SAM.Tests
                 }
             });
         }
+
+        /// <summary>
+        /// With a game hidden the status bar gains its Hidden games button and the banner its Undo;
+        /// the card menu's items are read out too, as nothing in them is a plain caption.
+        /// </summary>
+        [Fact]
+        public void EveryButtonAndCardMenuItemInThePickerHasANameWhileAGameIsHidden()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                FakeLibrary steam = new();
+                steam.Add(10, "Alpha");
+                steam.Add(20, "Beta");
+                Task<List<GameListEntry>> Loader(CancellationToken token) =>
+                    Task.FromResult(new List<GameListEntry> { new(10, "normal"), new(20, "normal") });
+                GameLibraryViewModel library = new(steam, Loader);
+
+                var window = new SAM.Picker.MainWindow(library)
+                {
+                    ShowInTaskbar = false,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                };
+                window.Show();
+                try
+                {
+                    WpfTestFixture.Pump();
+                    library.HideGame(library.Games[0]);
+                    WpfTestFixture.Pump();
+
+                    var unnamed = UnnamedButtons(window);
+                    var list = (ListBox)window.FindName("_GameList");
+                    unnamed.AddRange(list.ContextMenu.Items
+                        .OfType<MenuItem>()
+                        .Where(item => string.IsNullOrWhiteSpace(NameOf(item)) == true)
+                        .Select(item => "MenuItem: " + (item.ToolTip as string ?? "(no tooltip)")));
+
+                    Assert.Empty(unnamed);
+                }
+                finally
+                {
+                    window.Close();
+                    WpfTestFixture.Pump();
+                }
+            });
+        }
+
+        [Fact]
+        public void EveryButtonInTheHiddenGamesDialogHasANameWithGamesOrWithout()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                FakeLibrary steam = new();
+                steam.Add(10, "Alpha");
+                SAM.Core.Settings.HiddenGameList hidden = new();
+                hidden.Hide(10);
+                hidden.Hide(777);
+                GameLibraryViewModel library = new(
+                    steam,
+                    _ => Task.FromResult(new List<GameListEntry> { new(10, "normal") }),
+                    null,
+                    hidden);
+                SAM.Core.ViewModels.HiddenGamesViewModel model = new(library);
+
+                var dialog = new SAM.Picker.HiddenGamesWindow(model)
+                {
+                    ShowInTaskbar = false,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                };
+                dialog.Show();
+                try
+                {
+                    WpfTestFixture.Pump();
+                    Assert.Empty(UnnamedButtons(dialog));
+
+                    model.RestoreAllCommand.Execute(null);
+                    WpfTestFixture.Pump();
+                    Assert.Empty(UnnamedButtons(dialog));
+                }
+                finally
+                {
+                    dialog.Close();
+                    WpfTestFixture.Pump();
+                }
+            });
+        }
     }
 }

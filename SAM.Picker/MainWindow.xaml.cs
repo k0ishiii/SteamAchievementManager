@@ -22,7 +22,10 @@
 
 using System;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SAM.Core.Steam;
 using SAM.Core.Threading;
@@ -30,6 +33,7 @@ using SAM.Core.ViewModels;
 using SAM.UI;
 using SAM.UI.Controls;
 using SAM.UI.Imaging;
+using static SAM.Core.InvariantShorthand;
 
 namespace SAM.Picker
 {
@@ -40,6 +44,9 @@ namespace SAM.Picker
 
         private static readonly TimeSpan _CacheRetention = TimeSpan.FromDays(90);
         private static readonly TimeSpan _CallbackInterval = TimeSpan.FromMilliseconds(100);
+
+        /// <summary>How long closing waits for a hidden game to be saved before giving up on it.</summary>
+        private static readonly TimeSpan _HiddenGamesSaveWait = TimeSpan.FromSeconds(2);
 
         private readonly GameLibraryViewModel _Library;
         private readonly DispatcherTimer _CallbackTimer;
@@ -62,6 +69,8 @@ namespace SAM.Picker
             this._Library = library;
             this._Library.LaunchRequested += this.OnLaunchRequested;
             this._Library.ErrorRaised += this.OnErrorRaised;
+            this._Library.WarningRaised += this.OnWarningRaised;
+            this._Library.GameHidden += this.OnGameHidden;
 
             // Below input and rendering, so the window repaints, answers, and pumps Steam's
             // callbacks between slices of the ownership scan instead of only after it.
@@ -95,6 +104,11 @@ namespace SAM.Picker
             this.Capsules.SchedulePrune(_CacheRetention);
             this._CallbackTimer.Start();
             this._Library.LoadAsync().Forget();
+
+            if (this._Library.HiddenGamesProblem is string problem)
+            {
+                this.ShowNotification(problem, NotificationSeverity.Warning, null);
+            }
         }
 
         protected override void OnClosed(EventArgs e)
@@ -104,6 +118,11 @@ namespace SAM.Picker
 
             this._Library.LaunchRequested -= this.OnLaunchRequested;
             this._Library.ErrorRaised -= this.OnErrorRaised;
+            this._Library.WarningRaised -= this.OnWarningRaised;
+            this._Library.GameHidden -= this.OnGameHidden;
+
+            // A game hidden just before closing would otherwise be shown again on the next start.
+            this._Library.WaitForPendingSaves(_HiddenGamesSaveWait);
             this._Library.Shutdown();
 
             this.Capsules.Dispose();
@@ -176,6 +195,108 @@ namespace SAM.Picker
             this._Notification.Show(message, severity, retry);
         }
 
+        private void OnWarningRaised(string message)
+        {
+            this.ShowNotification(message, NotificationSeverity.Warning, null);
+        }
+
+        private void OnGameHidden(GameViewModel game)
+        {
+            this._Notification.Show(
+                DescribeHidden(game),
+                NotificationSeverity.Success,
+                new RelayCommand(() => this.UndoHide(game)),
+                "Undo",
+                this.TryFindResource("Icon.Undo") as Geometry);
+
+            // Keyboard users carry on from the card that took its place.
+            if (Keyboard.FocusedElement is TextBox == false)
+            {
+                this.FocusGame(this._Library.SelectedGame);
+            }
+        }
+
+        internal static string DescribeHidden(GameViewModel game) =>
+            game.Name + " is hidden from the Picker. Nothing in Steam changed; Hidden games shows it again.";
+
+        private void UndoHide(GameViewModel game)
+        {
+            if (this._Library.RestoreGame(game.Id) == true && this._Library.Games.Contains(game) == true)
+            {
+                this._Library.SelectedGame = game;
+                this.FocusGame(game);
+            }
+        }
+
+        /// <summary>
+        /// Scrolls <paramref name="game"/>'s card into view and focuses it once the list has made it;
+        /// a list just refilled has no cards until its next layout.
+        /// </summary>
+        private void FocusGame(GameViewModel game)
+        {
+            if (game == null || this._Library.Games.Contains(game) == false)
+            {
+                return;
+            }
+
+            this._GameList.ScrollIntoView(game);
+            this.Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    if (this._GameList.ItemContainerGenerator.ContainerFromItem(game) is ListBoxItem card)
+                    {
+                        card.Focus();
+                    }
+                }));
+        }
+
+        private void OnShowHiddenGamesClick(object sender, RoutedEventArgs e)
+        {
+            this.ShowHiddenGames();
+        }
+
+        /// <summary>Opens the Hidden games dialog over this window and waits for it to close.</summary>
+        private void ShowHiddenGames()
+        {
+            HiddenGamesViewModel hiddenGames = new(this._Library);
+            HiddenGamesWindow dialog = new(hiddenGames) { Owner = this };
+            hiddenGames.ConfirmRestoreAll = count => MessageBox.Show(
+                dialog,
+                count == 1
+                    ? "Show the hidden game in the Picker again?"
+                    : _($"Show all {count:N0} hidden games in the Picker again?"),
+                "Hidden games",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes;
+            dialog.ShowDialog();
+
+            // Focus goes back to what had it before the dialog, often the status bar's Hidden games
+            // button, which goes away with the last hidden game. The selected game takes it instead,
+            // so Delete, Enter and the arrow keys carry on working without a click.
+            if (FocusManager.GetFocusedElement(this) is UIElement focused && focused.IsVisible == true)
+            {
+                return;
+            }
+
+            FocusManager.SetFocusedElement(this, null);
+            this.FocusGame(this._Library.SelectedGame);
+        }
+
+        /// <summary>
+        /// The card menu acts on the selected game, which a right-click has just made the card under
+        /// the pointer. Over empty space there is no card, so no menu: acting on a game picked earlier
+        /// would hide or open something the user did not point at.
+        /// </summary>
+        private void OnGameListContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            if (ItemsControl.ContainerFromElement(this._GameList, e.OriginalSource as DependencyObject) is ListBoxItem == false)
+            {
+                e.Handled = true;
+            }
+        }
+
         private void OnGameActivated(object sender, MouseButtonEventArgs e)
         {
             // Routed through the command, rather than calling OnLaunchRequested directly, so
@@ -189,6 +310,18 @@ namespace SAM.Picker
 
         private void OnGameListKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                if (this._GameList.SelectedItem is GameViewModel selected &&
+                    this._Library.HideGameCommand.CanExecute(selected) == true)
+                {
+                    e.Handled = true;
+                    this._Library.HideGameCommand.Execute(selected);
+                }
+
+                return;
+            }
+
             if (e.Key != Key.Enter)
             {
                 return;

@@ -117,7 +117,7 @@ namespace SAM.Core.Caching
         {
             return redirectedRoot != null
                 ? new[] { redirectedRoot }
-                : EnumerateCandidates();
+                : EnumerateCandidates(_CacheFolderName);
         }
 
         /// <summary>
@@ -185,7 +185,12 @@ namespace SAM.Core.Caching
             }
         }
 
-        private static IEnumerable<string> EnumerateCandidates()
+        /// <summary>
+        /// <c>%AppData%\SAM\<paramref name="folderName"/></c>, then <paramref name="folderName"/> beside the
+        /// executable. Shared with <see cref="Settings.SettingsLocation"/>, which keeps the user's choices
+        /// beside the cache rather than in it.
+        /// </summary>
+        internal static IEnumerable<string> EnumerateCandidates(string folderName)
         {
             string applicationData;
             try
@@ -199,7 +204,7 @@ namespace SAM.Core.Caching
 
             if (string.IsNullOrEmpty(applicationData) == false)
             {
-                yield return Path.Combine(applicationData, _VendorFolderName, _CacheFolderName);
+                yield return Path.Combine(applicationData, _VendorFolderName, folderName);
             }
 
             string baseDirectory;
@@ -214,7 +219,7 @@ namespace SAM.Core.Caching
 
             if (string.IsNullOrEmpty(baseDirectory) == false)
             {
-                yield return Path.Combine(baseDirectory, _CacheFolderName);
+                yield return Path.Combine(baseDirectory, folderName);
             }
         }
     }

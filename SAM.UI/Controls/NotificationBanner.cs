@@ -24,6 +24,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace SAM.UI.Controls
@@ -85,6 +86,21 @@ namespace SAM.UI.Controls
             typeof(NotificationBanner),
             new FrameworkPropertyMetadata(null));
 
+        public static readonly DependencyProperty ActionTextProperty = DependencyProperty.Register(
+            nameof(ActionText),
+            typeof(string),
+            typeof(NotificationBanner),
+            new FrameworkPropertyMetadata(DefaultActionText));
+
+        public static readonly DependencyProperty ActionIconProperty = DependencyProperty.Register(
+            nameof(ActionIcon),
+            typeof(Geometry),
+            typeof(NotificationBanner),
+            new FrameworkPropertyMetadata(null));
+
+        /// <summary>The label of the action button when no other is given.</summary>
+        public const string DefaultActionText = "Retry";
+
         private Button _RetryButton;
         private Button _DismissButton;
         private DispatcherTimer _CloseTimer;
@@ -119,6 +135,23 @@ namespace SAM.UI.Controls
         }
 
         /// <summary>
+        /// The label of the button that runs <see cref="RetryCommand"/>: "Retry" unless a notification
+        /// offers something else, such as "Undo".
+        /// </summary>
+        public string ActionText
+        {
+            get => (string)this.GetValue(ActionTextProperty);
+            set => this.SetValue(ActionTextProperty, value);
+        }
+
+        /// <summary>The icon beside <see cref="ActionText"/>; <see langword="null"/> shows the retry arrow.</summary>
+        public Geometry ActionIcon
+        {
+            get => (Geometry)this.GetValue(ActionIconProperty);
+            set => this.SetValue(ActionIconProperty, value);
+        }
+
+        /// <summary>
         /// How long a success stays up before closing on its own; <see cref="TimeSpan.Zero"/>
         /// keeps it until dismissed. Errors and warnings always wait for the user.
         /// </summary>
@@ -143,9 +176,20 @@ namespace SAM.UI.Controls
         /// </summary>
         public void Show(string message, NotificationSeverity severity, ICommand retryCommand)
         {
+            this.Show(message, severity, retryCommand, DefaultActionText, null);
+        }
+
+        /// <summary>
+        /// As <see cref="Show(string, NotificationSeverity, ICommand)"/>, with the action button labelled
+        /// <paramref name="actionText"/> and drawn with <paramref name="actionIcon"/>.
+        /// </summary>
+        public void Show(string message, NotificationSeverity severity, ICommand command, string actionText, Geometry actionIcon)
+        {
             this.Message = message;
             this.Severity = severity;
-            this.RetryCommand = retryCommand;
+            this.RetryCommand = command;
+            this.ActionText = string.IsNullOrEmpty(actionText) == true ? DefaultActionText : actionText;
+            this.ActionIcon = actionIcon;
             this.IsOpen = true;
             this.ScheduleClose();
         }

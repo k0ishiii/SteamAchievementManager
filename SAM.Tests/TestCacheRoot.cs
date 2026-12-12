@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using SAM.Core.Caching;
+using SAM.Core.Settings;
 
 namespace SAM.Tests
 {
@@ -28,6 +29,9 @@ namespace SAM.Tests
         /// <summary>The folder that holds every run's folder: <c>%TEMP%\SAM.Tests</c>.</summary>
         public static string Parent { get; } = Path.Combine(Path.GetTempPath(), "SAM.Tests");
 
+        /// <summary>This run's settings folder, inside <see cref="RunFolder"/> so it goes with it.</summary>
+        public static string SettingsFolder => Path.Combine(RunFolder, "Settings");
+
         /// <summary>This run's cache folder, which every cache of the run lives in.</summary>
         public static string RunFolder { get; } = Path.Combine(
             Parent,
@@ -45,6 +49,7 @@ namespace SAM.Tests
         {
             RemoveStaleRuns(Parent, DateTime.UtcNow);
             CacheLocation.RedirectForTests(RunFolder);
+            SettingsLocation.RedirectForTests(SettingsFolder);
             AppDomain.CurrentDomain.ProcessExit += (_, _) => TryDelete(RunFolder);
         }
 

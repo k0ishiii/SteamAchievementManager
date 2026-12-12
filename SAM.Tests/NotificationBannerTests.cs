@@ -272,6 +272,44 @@ namespace SAM.Tests
             }
         }
 
+        /// <summary>
+        /// The action button was always "Retry". Hiding a game offers "Undo" instead, and the button's
+        /// accessible name has to follow its label, or a screen reader announces the wrong action.
+        /// </summary>
+        [Fact]
+        public void TheActionButtonTakesTheLabelItIsGivenAndFallsBackToRetry()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var (host, banner) = BuildHostedBanner();
+
+                var undone = false;
+                var undoIcon = Geometry.Parse("M 0,0 L 10,10");
+                banner.Show("Alpha is hidden.", NotificationSeverity.Success, new RelayCommand(() => undone = true), "Undo", undoIcon);
+                WpfTestFixture.Pump();
+
+                Assert.Equal("Undo", banner.ActionText);
+                Assert.Same(undoIcon, banner.ActionIcon);
+                var undo = FindAllButtons(banner).Single(b => (string)b.GetValue(AutomationProperties.NameProperty) == "Undo");
+                Assert.Equal(Visibility.Visible, undo.Visibility);
+                InvokeClick(undo);
+                WpfTestFixture.Pump();
+                Assert.True(undone);
+
+                // The next message without a label of its own goes back to Retry, with its own icon.
+                banner.Show("Something failed.", NotificationSeverity.Error, new RelayCommand(() => { }));
+                WpfTestFixture.Pump();
+
+                Assert.Equal(NotificationBanner.DefaultActionText, banner.ActionText);
+                Assert.Null(banner.ActionIcon);
+                Assert.Single(FindAllButtons(banner), b => (string)b.GetValue(AutomationProperties.NameProperty) == "Retry");
+                Assert.DoesNotContain(FindAllButtons(banner), b => (string)b.GetValue(AutomationProperties.NameProperty) == "Undo");
+
+                host.Close();
+                WpfTestFixture.Pump();
+            });
+        }
+
         private static void InvokeClick(System.Windows.Controls.Button button)
         {
             var onClick = typeof(System.Windows.Controls.Primitives.ButtonBase)

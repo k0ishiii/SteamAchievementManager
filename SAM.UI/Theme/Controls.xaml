@@ -843,10 +843,13 @@
                             <Button x:Name="PART_RetryButton"
                                     Grid.Column="2"
                                     Style="{StaticResource Button.Ghost}"
-                                    AutomationProperties.Name="Retry">
+                                    AutomationProperties.Name="{Binding ActionText, RelativeSource={RelativeSource TemplatedParent}}">
                                 <StackPanel Orientation="Horizontal">
-                                    <Path Style="{StaticResource Icon.Stroked}" Width="12" Height="12" Data="{StaticResource Icon.Refresh}" />
-                                    <TextBlock Margin="6,0,0,0" Text="Retry" />
+                                    <Path x:Name="ActionIconPath"
+                                          Style="{StaticResource Icon.Stroked}"
+                                          Width="12" Height="12"
+                                          Data="{TemplateBinding ActionIcon}" />
+                                    <TextBlock Margin="6,0,0,0" Text="{TemplateBinding ActionText}" />
                                 </StackPanel>
                             </Button>
 
@@ -864,6 +867,9 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="RetryCommand" Value="{x:Null}">
                             <Setter TargetName="PART_RetryButton" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="ActionIcon" Value="{x:Null}">
+                            <Setter TargetName="ActionIconPath" Property="Data" Value="{StaticResource Icon.Refresh}" />
                         </Trigger>
                         <Trigger Property="Severity" Value="Success">
                             <Setter TargetName="Icon" Property="Data" Value="{StaticResource Icon.Check}" />

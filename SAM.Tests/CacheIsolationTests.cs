@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
-using System.Security.Cryptography;
 using System.Security.Principal;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using SAM.Core.Caching;
+using SAM.Core.Settings;
+using SAM.Core.Steam;
 using SAM.UI.Imaging;
 using Xunit;
 
@@ -52,10 +52,35 @@ namespace SAM.Tests
             }
         }
 
+        /// <summary>
+        /// The hidden games are a setting, not a cache, and live in a folder of their own; a test that
+        /// hid a game must never change which games the user sees in their own picker.
+        /// </summary>
+        [Fact]
+        public void TheTestRunKeepsSettingsInAFolderOfItsOwn()
+        {
+            Assert.Equal(TestCacheRoot.SettingsFolder, SettingsLocation.RedirectedRoot);
+            Assert.Equal(new[] { TestCacheRoot.SettingsFolder }, SettingsLocation.Candidates);
+            Assert.StartsWith(Path.GetTempPath(), TestCacheRoot.SettingsFolder, StringComparison.OrdinalIgnoreCase);
+            Assert.False(IsInside(TestCacheRoot.SettingsFolder, _UsersSamFolder));
+        }
+
+        [Fact]
+        public void WithoutARedirectSettingsGoInTheProfileFolderFirstAndTheFolderBesideTheApplicationSecond()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    Path.Combine(_UsersSamFolder, "Settings"),
+                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Settings"),
+                },
+                CacheLocation.EnumerateCandidates("Settings"));
+        }
+
         [Fact]
         public async Task UsingEveryKindOfCacheLeavesTheUsersRealCacheExactlyAsItWas()
         {
-            var before = FingerprintOfTheUsersSamFolder();
+            var before = SnapshotOfTheUsersSamFolder();
 
             using (TemporaryCacheCategory category = new())
             {
@@ -71,10 +96,26 @@ namespace SAM.Tests
                 assets.Invalidate("isolation-missing");
             }
 
-            // Compared as a hash, so that a failure names no file of the user's.
+            // The picker's list of owned games and its hidden games, kept the way the picker keeps them.
+            const ulong account = 76561197960287931UL;
+            OwnedGameCache owned = new();
+            await owned.SaveAsync(account, new[] { new GameListEntry(480, "normal") }, CancellationToken.None);
+            Assert.Single(await owned.LoadAsync(account, CancellationToken.None));
+            Assert.True(new DiskAssetCache("lists").TryRemove(OwnedGameCache.KeyFor(account)));
+
+            var hidden = HiddenGameList.Load();
+            Assert.True(hidden.Hide(480));
+            Assert.True(await hidden.SaveAsync(CancellationToken.None));
+            Assert.Contains(480u, HiddenGameList.Load().AppIds);
+            File.Delete(Path.Combine(TestCacheRoot.SettingsFolder, HiddenGameList.FileName));
+
+            // A SAM started meanwhile changes the folder too, so a failure says what changed: which of
+            // SAM's own folders, file or folder, size and time, and never a name of the user's.
+            var after = SnapshotOfTheUsersSamFolder();
             Assert.True(
-                before == FingerprintOfTheUsersSamFolder(),
-                "The user's real SAM folder changed while the caches of this test were in use.");
+                before.SequenceEqual(after),
+                "The user's real SAM folder changed while the caches of this test were in use (close SAM " +
+                "while the tests run): " + DescribeChanges(before, after));
         }
 
         [Fact]
@@ -288,11 +329,15 @@ namespace SAM.Tests
         /// Every folder and file under the user's real SAM folder, with its size and last write
         /// time, hashed: names never leave this method.
         /// </summary>
-        private static string FingerprintOfTheUsersSamFolder()
+        /// <summary>
+        /// Every entry of the user's SAM folder with its size and last write, sorted; the folder's own
+        /// last write changes whenever anything is created or deleted in it.
+        /// </summary>
+        private static List<string> SnapshotOfTheUsersSamFolder()
         {
             if (Directory.Exists(_UsersSamFolder) == false)
             {
-                return "absent";
+                return new List<string> { "absent" };
             }
 
             List<string> lines = new() { "." + "|" + Directory.GetLastWriteTimeUtc(_UsersSamFolder).Ticks };
@@ -302,7 +347,34 @@ namespace SAM.Tests
                 lines.Add(Path.GetRelativePath(_UsersSamFolder, entry.FullName) + "|" + length + "|" + entry.LastWriteTimeUtc.Ticks);
             }
             lines.Sort(StringComparer.Ordinal);
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", lines))));
+            return lines;
+        }
+
+        /// <summary>
+        /// The entries that differ, each reduced to the folder of SAM's it is in (Cache or Settings),
+        /// whether it is a file or a folder, its size and its time. Names below that are left out:
+        /// they are the user's games and cache keys.
+        /// </summary>
+        private static string DescribeChanges(List<string> before, List<string> after)
+        {
+            static string Shape(string line)
+            {
+                if (line == "absent")
+                {
+                    return "no SAM folder";
+                }
+
+                var fields = line.Split('|');
+                var segments = fields[0].Split(Path.DirectorySeparatorChar);
+                var where = segments.Length == 1 ? "the SAM folder" : segments[0];
+                var kind = fields.Length < 3 ? "folder" : fields[1] == "-1" ? "folder" : "file of " + fields[1] + " bytes";
+                var ticks = long.Parse(fields[^1], System.Globalization.CultureInfo.InvariantCulture);
+                return $"{kind} in {where}, written {new DateTime(ticks, DateTimeKind.Utc):O}";
+            }
+
+            var gone = before.Except(after, StringComparer.Ordinal).Select(line => "before: " + Shape(line));
+            var come = after.Except(before, StringComparer.Ordinal).Select(line => "after: " + Shape(line));
+            return string.Join("; ", gone.Concat(come).Take(12));
         }
     }
 }

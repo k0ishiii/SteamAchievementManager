@@ -36,6 +36,8 @@
     <Geometry x:Key="Icon.Lock">M 6,11 L 18,11 L 18,20 L 6,20 Z M 8.5,11 L 8.5,7.5 A 3.5,3.5 0 0 1 15.5,7.5 L 15.5,11</Geometry>
     <Geometry x:Key="Icon.Unlock">M 6,11 L 18,11 L 18,20 L 6,20 Z M 8.5,11 L 8.5,7.5 A 3.5,3.5 0 0 1 15.5,7.5</Geometry>
     <Geometry x:Key="Icon.Invert">M 4,8 L 16,8 M 12,4 L 16,8 L 12,12 M 20,16 L 8,16 M 12,12 L 8,16 L 12,20</Geometry>
+    <Geometry x:Key="Icon.Undo">M 9,5 L 4,10 L 9,15 M 4,10 L 14.5,10 A 5.5,5.5 0 0 1 14.5,21 L 11,21</Geometry>
+    <Geometry x:Key="Icon.Hidden">M 2.5,12 C 6,6 18,6 21.5,12 C 18,18 6,18 2.5,12 Z M 12,9.2 A 2.8,2.8 0 1 0 12,14.8 A 2.8,2.8 0 1 0 12,9.2 M 4,20 L 20,4</Geometry>
     <Geometry x:Key="Icon.Reset">M 6,7 L 18,7 L 17,20 L 7,20 Z M 9.5,7 L 9.5,4 L 14.5,4 L 14.5,7 M 10,11 L 10,16 M 14,11 L 14,16</Geometry>
     <Geometry x:Key="Icon.Warning">M 12,4 L 21,19.5 L 3,19.5 Z M 12,10 L 12,14.5 M 12,17 L 12,17.01</Geometry>
     <Geometry x:Key="Icon.Sort">M 4,6 L 14,6 M 4,12 L 12,12 M 4,18 L 10,18 M 17,5 L 17,19 M 14,16 L 17,19 L 20,16</Geometry>

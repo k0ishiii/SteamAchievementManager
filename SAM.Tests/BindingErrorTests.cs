@@ -315,5 +315,65 @@ namespace SAM.Tests
                 Assert.Empty(errors);
             });
         }
+
+        /// <summary>
+        /// The parts that appear once a game is hidden: the card menu (bound through its placement
+        /// target, so only checked when it opens), the banner with its Undo, the status bar's Hidden
+        /// games button, and the dialog, full and then empty.
+        /// </summary>
+        [Fact]
+        public void ThePickerBindsWithoutErrorsWhileGamesAreHiddenAndShownAgain()
+        {
+            this._Fixture.Invoke(() =>
+            {
+                var errors = this.CaptureBindingErrors(() =>
+                {
+                    FakeLibrary steam = new();
+                    steam.Add(10, "Alpha");
+                    steam.Add(20, "Beta");
+                    Task<List<GameListEntry>> Loader(CancellationToken token) =>
+                        Task.FromResult(new List<GameListEntry> { new(10, "normal"), new(20, "normal") });
+                    var library = new GameLibraryViewModel(steam, Loader);
+                    var window = new SAM.Picker.MainWindow(library)
+                    {
+                        ShowInTaskbar = false,
+                        Left = -32000,
+                        Top = -32000,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                    };
+                    window.Show();
+                    WpfTestFixture.Pump();
+
+                    var list = (ListBox)window.FindName("_GameList");
+                    list.ContextMenu.PlacementTarget = list;
+                    list.ContextMenu.IsOpen = true;
+                    WpfTestFixture.Pump();
+                    list.ContextMenu.IsOpen = false;
+                    WpfTestFixture.Pump();
+
+                    library.HideGameCommand.Execute(null);
+                    WpfTestFixture.Pump();
+
+                    var dialog = new SAM.Picker.HiddenGamesWindow(new HiddenGamesViewModel(library))
+                    {
+                        ShowInTaskbar = false,
+                        Left = -32000,
+                        Top = -32000,
+                        WindowStartupLocation = WindowStartupLocation.Manual,
+                    };
+                    dialog.Show();
+                    WpfTestFixture.Pump();
+                    ((HiddenGamesViewModel)dialog.DataContext).RestoreAllCommand.Execute(null);
+                    WpfTestFixture.Pump();
+                    dialog.Close();
+                    WpfTestFixture.Pump();
+
+                    window.Close();
+                    WpfTestFixture.Pump();
+                });
+
+                Assert.Empty(errors);
+            });
+        }
     }
 }

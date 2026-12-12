@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using SAM.Core.Steam;
 using SAM.Core.ViewModels;
@@ -113,6 +114,9 @@ namespace SAM.Tests
             }
         }
 
+        /// <summary>Simulates the account losing a game, a refund say.</summary>
+        public void Remove(uint appId) => this._Owned.Remove(appId);
+
         public bool OwnsApp(uint appId)
         {
             this.OwnershipQueryCount++;
@@ -140,6 +144,37 @@ namespace SAM.Tests
         }
 
         public void Dispose() => this.IsDisposed = true;
+    }
+
+    /// <summary>Keeps each account's owned games in memory, standing in for <see cref="OwnedGameCache"/>.</summary>
+    internal sealed class FakeOwnedGameStore : IOwnedGameStore
+    {
+        public readonly Dictionary<ulong, List<GameListEntry>> Lists = new();
+
+        public int LoadCount;
+
+        public int SaveCount;
+
+        /// <summary>When set, a load waits for it, so a test can hold the known games back.</summary>
+        public Task LoadGate;
+
+        public async Task<List<GameListEntry>> LoadAsync(ulong steamId, CancellationToken cancellationToken)
+        {
+            this.LoadCount++;
+            if (this.LoadGate != null)
+            {
+                await this.LoadGate.ConfigureAwait(true);
+            }
+
+            return this.Lists.TryGetValue(steamId, out var games) == true ? games.ToList() : new();
+        }
+
+        public Task SaveAsync(ulong steamId, IReadOnlyCollection<GameListEntry> games, CancellationToken cancellationToken)
+        {
+            this.SaveCount++;
+            this.Lists[steamId] = games.ToList();
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>Stands in for a running Steam client's stats surface.</summary>
@@ -227,12 +262,25 @@ namespace SAM.Tests
 
         public void SeedGlobalPercentage(string id, double percentage) => this._GlobalPercentages[id] = percentage;
 
-        public bool RequestUserStats() => true;
+        /// <summary>What <see cref="RequestUserStats"/> answers: false is a request Steam would not take.</summary>
+        public bool RequestUserStatsSucceeds = true;
+
+        public int RequestUserStatsCallCount;
+
+        public bool RequestUserStats()
+        {
+            this.RequestUserStatsCallCount++;
+            return this.RequestUserStatsSucceeds;
+        }
 
         public void RaiseStatsReceived(int result) => this.UserStatsReceived?.Invoke(result);
 
+        /// <summary>How many times the callbacks were pumped.</summary>
+        public int RunCallbacksCount;
+
         public void RunCallbacks()
         {
+            this.RunCallbacksCount++;
         }
 
         public bool TryGetAchievement(string id, out bool isAchieved, out DateTime? unlockTime)

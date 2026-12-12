@@ -77,6 +77,15 @@ namespace SAM.Core.ViewModels
         private bool _RevealHiddenAchievements;
         private bool _IsStatisticsTabSelected;
 
+        /// <summary>Whether the last request for the stats reached Steam; see <see cref="EnsureLoadStarted"/>.</summary>
+        private bool _StatsRequested;
+
+        /// <summary>
+        /// Set when <see cref="BeginLoad"/> asked for the global percentages along with the stats, so
+        /// the rarity check after the load does not ask a second time.
+        /// </summary>
+        private bool _GlobalPercentagesRequested;
+
         private CancellationTokenSource _QueuedStoreCancellation;
         private bool _IsQueuedStoreRunning;
         private int _QueuedStoreCompleted;
@@ -643,13 +652,41 @@ namespace SAM.Core.ViewModels
             this.SetBusy(true);
             this.Status = "Retrieving stat information\u2026";
 
-            if (this._Steam.RequestUserStats() == false)
+            this._StatsRequested = this._Steam.RequestUserStats();
+            if (this._StatsRequested == false)
             {
                 this.SetBusy(false);
                 this.Status = "Failed to request stats.";
                 this.ErrorRaised?.Invoke("Failed to request stats from Steam.");
+                return;
+            }
+
+            // Steam fetches these from its servers, which takes longer than reading the stats. Asked for
+            // now rather than once the list is built, they are usually there by the time it is. Only
+            // while some rarity is still missing: a reload of a list that has it all asks for nothing.
+            if (this._GlobalPercentagesRequested == false && this.IsMissingRarity() == true)
+            {
+                this._Steam.RequestGlobalAchievementPercentages();
+                this._GlobalPercentagesRequested = true;
             }
         }
+
+        /// <summary>
+        /// Starts the first load unless it is already under way. The application asks for the stats
+        /// before it builds the window, so Steam answers while the window is being made; a request that
+        /// failed then is made again here, now that the window is there to report it.
+        /// </summary>
+        public void EnsureLoadStarted()
+        {
+            if (this._StatsRequested == false)
+            {
+                this.BeginLoad();
+            }
+        }
+
+        /// <summary>True before the first list arrives, and while any achievement still lacks its rarity.</summary>
+        private bool IsMissingRarity() =>
+            this._AllAchievements.Count == 0 || this._AllAchievements.Any(a => a.RarityPercentage.HasValue == false);
 
         public void RunCallbacks()
         {
@@ -1071,13 +1108,23 @@ namespace SAM.Core.ViewModels
             const int maximumAttempts = 10;
             var interval = this._RarityPollInterval;
 
-            this._Steam.RequestGlobalAchievementPercentages();
+            if (this._GlobalPercentagesRequested == false)
+            {
+                this._Steam.RequestGlobalAchievementPercentages();
+            }
+
+            this._GlobalPercentagesRequested = false;
 
             try
             {
-                for (var attempt = 0; attempt < maximumAttempts; attempt++)
+                // The first look is straight away: asked for with the stats, the percentages have
+                // usually arrived by the time the list has.
+                for (var attempt = 0; attempt <= maximumAttempts; attempt++)
                 {
-                    await Task.Delay(interval, this._ShutdownToken).ConfigureAwait(true);
+                    if (attempt > 0)
+                    {
+                        await Task.Delay(interval, this._ShutdownToken).ConfigureAwait(true);
+                    }
 
                     var stillMissing = false;
                     var resolvedAny = false;

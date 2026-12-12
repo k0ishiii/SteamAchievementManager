@@ -27,6 +27,8 @@ using System.Windows;
 using System.Windows.Interop;
 using SAM.Core.Net;
 using SAM.Core.Steam;
+using SAM.Core.ViewModels;
+using SAM.UI;
 
 namespace SAM.Game
 {
@@ -126,7 +128,13 @@ namespace SAM.Game
             {
                 this._SteamStats = new(this._SteamClient, appId);
 
-                MainWindow window = new(this._SteamStats);
+                // The stats are asked for before the window is built, which takes most of a start, so
+                // Steam is answering meanwhile. Its answer is delivered by the window's callback pump,
+                // so nothing reaches the view model before there is a window to show it in.
+                AchievementManagerViewModel manager = new(this._SteamStats, new MessageBoxDialogService());
+                manager.BeginLoad();
+
+                MainWindow window = new(manager);
                 this.MainWindow = window;
                 window.Show();
 

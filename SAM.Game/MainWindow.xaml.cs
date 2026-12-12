@@ -93,7 +93,12 @@ namespace SAM.Game
 
             this.Icons.SchedulePrune(_CacheRetention);
             this._CallbackTimer.Start();
-            this._Manager.BeginLoad();
+            this._Manager.EnsureLoadStarted();
+
+            // Asked for before this window was built, the stats have usually arrived by now. Delivered
+            // at once rather than on the timer's first tick, a tenth of a second from now, they load
+            // as the window first appears.
+            this._Manager.RunCallbacks();
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

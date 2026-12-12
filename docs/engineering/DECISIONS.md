@@ -111,3 +111,40 @@ Short records of choices that are easy to second-guess later. Newest last.
     commits after it keep their trees, authors, dates and messages under new hashes (the Dependabot commit loses
     GitHub's signature), and the five annotated tags keep their messages and dates. The releases were recreated
     with the same files, and their notes link the new commits.
+28. **The picker lists the games it already knows first** (9.1.0). Checking ownership of the whole game list
+    (about 98,000 entries, one Steam call each, on the UI thread because Steam's pipe belongs to it) took 1.6 to
+    1.8 s of every start, and the list appeared only after it. SAM now keeps, for each account, the App IDs and
+    types of the games the last complete check found, asks Steam about each of them again at start and lists
+    them at once; the full check follows and adds the games bought since in one go when it ends, so the list does
+    not move while the user scrolls. Only games Steam has just confirmed are listed, so a game the account no
+    longer owns never shows; until the full check ends, only a game bought since the last one can be missing.
+    The account's list is saved only after a full check that ran to the end while Steam was connected.
+    Measured against 9.0.0, 10 alternating starts each with 132 games owned (medians; paired difference in
+    brackets): the list is on screen 0.75 s after the start instead of 2.33 s (1.58 s sooner, every start), with
+    the 131 games the full check ends with; the full check ends at 2.40 s instead of 2.33 s (+65 ms: the known
+    games are confirmed first and the list is drawn while the check runs); the window is created 18 ms later and
+    first drawn 6 ms later. Three seconds after the check, allocations are 9.9 MB against 9.6 MB, with the same
+    collections (one of each generation) and working set (116 MB), and CPU 1.99 s against 2.41 s (not
+    investigated further). The longest the window took to answer was 38 ms (46 ms in 9.0.0).
+29. **Hidden games are a local setting** (9.1.0, tester's request). Hiding changes only what the picker shows:
+    nothing in Steam or the library changes. The App IDs go to `%AppData%\SAM\Settings\hidden-games.json`, not to
+    the cache, because the cache may be deleted at any time and this list is the user's own choice. JSON with a
+    version, ids only. A file SAM cannot read is never written over: it is moved aside (`.unreadable`, numbered,
+    never replacing an earlier one), and one that another program holds open is left alone, then read again and
+    merged before the next save. Hiding is undone from the banner rather than confirmed beforehand, since it is
+    reversed as easily as it is done.
+30. **A changed achievement says where its change stands** (9.1.0, tester's question "What does PENDING mean?").
+    The one label, PENDING, said "staged" before a store and nothing after it, so a refused or unconfirmed store
+    looked like one never sent. Four states replace it: NOT STORED, STORING…, STORE FAILED and UNCONFIRMED, each
+    with a tooltip saying what it means for Steam and what to do. Success shows as no badge, and only once Steam
+    confirms exactly what was sent (`STEAM_INTEGRATION.md`). An unconfirmed change is not called failed, because
+    Steam may have kept it; the reload that follows shows what Steam holds.
+31. **The achievement window asks Steam before its window exists** (9.1.0). The statistics and the global
+    percentages are requested when the manager starts loading, before the window is built; Steam's callbacks are
+    run as soon as the window has a handle instead of on the timer's first tick, 100 ms later; and rarity is
+    looked for at once instead of one interval after the list. Measured against 9.0.0, 10 alternating starts
+    each opening Spacewar (medians; paired difference in brackets): achievements ready 0.70 s after the start
+    instead of 0.98 s (−244 ms, every start), rarity 0.77 s instead of 1.50 s (−684 ms, every start; worst
+    0.92 against 3.12 s). The list is now ready before the first frame, which comes 54 ms later (0.76 against
+    0.72 s) and already shows it; the window is created 13 ms later. Allocations are unchanged (5 MB); CPU three
+    seconds after the list is 0.95 s against 1.30 s, and working set 106 against 108 MB.

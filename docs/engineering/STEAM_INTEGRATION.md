@@ -50,6 +50,14 @@ and resent its values). Steam attaches no operation id, only the app id, so SAM 
 outstanding verdicts. The invariants are listed under "Changing this code"; the tests that pin them live in
 `AchievementManagerIntegrityTests` and `AchievementManagerViewModelTests`.
 
+Each changed achievement shows where its change stands (`AchievementViewModel.ChangeState`): *NOT STORED* while
+it is only staged; *STORING…* from `StoreStats` until the verdict; nothing once Steam confirms exactly what was
+sent; *STORE FAILED* when Steam's verdict is not OK, until the user stores again, edits it or reloads values that
+match; *UNCONFIRMED* when the store is abandoned (no verdict within 30 s, a disconnect or shutdown), until the
+next load shows what Steam holds. If `StoreStats` itself fails, nothing was sent: the staged values are rolled
+back and the edits discarded, as before. Editing an achievement clears its last outcome, except while it is
+being stored. `AchievementChangeStateTests` pins every transition.
+
 `ResetAllStats` also stores and gets a verdict of its own; `ResetAllAsync` books that verdict like an abandoned
 store's, so it cannot settle a later store. Verified on Spacewar: exactly one verdict (result 1) for every kind of
 reset, statistics only or with achievements, with something to reset or nothing.

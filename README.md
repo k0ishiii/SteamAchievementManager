@@ -25,13 +25,16 @@ Gibbed, rebuilt on .NET 10 and WPF. It is not made or endorsed by the original a
 
 ## Features
 
-- **Your games.** Search by name or App ID, filter by type, or add a missing game by its App ID.
+- **Your games.** Search by name or App ID, filter by type, or add a missing game by its App ID. Hide the games
+  you do not want to see (right-click, or <kbd>Delete</kbd>) and bring them back from *Hidden games*; hiding
+  changes nothing in Steam.
 - **Achievements.** Unlock, lock or invert them one at a time, or everything the filter shows. Nothing reaches
   Steam until you store.
 - **Statistics**, checked as you type against the rules the game declared. Editing them stays off until you turn
   it on.
-- **Only what Steam confirms.** A change shows as stored once Steam has confirmed it. *Store gradually* sends
-  achievements one at a time and can be stopped part-way.
+- **Only what Steam confirms.** A change shows as stored once Steam has confirmed it; until then its card says
+  *NOT STORED*, *STORING…*, *STORE FAILED* or *UNCONFIRMED*. *Store gradually* sends achievements one at a time
+  and can be stopped part-way.
 - **Snapshots** in JSON or CSV. An imported snapshot is staged for review, never stored directly.
 - **Keyboard first.** <kbd>Ctrl</kbd>+<kbd>F</kbd> searches, <kbd>F5</kbd> refreshes, <kbd>Enter</kbd> opens a
   game, <kbd>Ctrl</kbd>+<kbd>S</kbd> stores, and <kbd>Alt</kbd> with an underlined letter picks a tab or button.
@@ -56,10 +59,13 @@ To check the download, compare the output of this command with the first field o
 (Get-FileHash .\SteamAchievementManager-9.0.0-win-x86.zip -Algorithm SHA256).Hash
 ```
 
-There is no installer and nothing goes into the registry. The game list and game artwork are cached in
-`%AppData%\SAM\Cache`, or beside the program when that folder cannot be written; deleting the cache is safe.
-SAM sends no telemetry. Apart from the local Steam client it contacts only `gib.me`, for the game list the
-original author maintains, and Steam's content servers, for artwork.
+There is no installer and nothing goes into the registry. The game list, game artwork and, for each account,
+the list of games Steam confirmed it owns are cached in `%AppData%\SAM\Cache`; the games you hide are listed in
+`%AppData%\SAM\Settings`. SAM uses the folder beside the program when these cannot be written. Deleting the
+cache is safe; deleting `Settings` shows every hidden game again. SAM sends no telemetry. Apart from the local
+Steam client it contacts only `gib.me`, for the game list the original author maintains, and Steam's content
+servers, for artwork. [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md) shows how to check SAM's safety
+yourself.
 
 Releases before 9.0.0 need .NET 8, which is out of support. They stay on the
 [releases page](https://github.com/k0ishiii/SteamAchievementManager/releases), marked as legacy, for reference

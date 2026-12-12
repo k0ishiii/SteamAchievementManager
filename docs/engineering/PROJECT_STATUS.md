@@ -33,6 +33,19 @@ Single source of truth for where the project stands. Update it after every miles
   GitHub-owned actions with read-only workflow tokens (DECISIONS 20), with approval for workflows from first-time
   contributors; automatic deletion of merged branches. `gitleaks` still runs before every commit and release.
 
+## Completed for 9.1.0
+Prompted by a tester: both windows slow to start, no way to remove games from the list, PENDING unclear, no way
+to check the security features.
+
+| Area | Result |
+|---|---|
+| Performance | measured against 9.0.0 first (`TESTING.md`). The picker lists the games it already knows at once: 0.75 s after the start instead of 2.33 s (DECISIONS 28). The manager asks Steam before its window exists: achievements after 0.70 s instead of 0.98 s, rarity after 0.77 s instead of 1.50 s (DECISIONS 31) |
+| Hidden games | *Hide from Picker* (card menu or <kbd>Delete</kbd>), Undo, a *Hidden games* dialog to unhide one or all; a local settings file that is never written over when unreadable (DECISIONS 29) |
+| Store states | NOT STORED, STORING…, STORE FAILED and UNCONFIRMED replace PENDING; rarity reads as a share of players (DECISIONS 30) |
+| Security | `docs/SECURITY-TESTING.md`: protections, checks for users without programming, automated tests and CI, limits; both new files parsed strictly with size caps |
+| Tests | 805 (796 run by CI, 9 SteamReal); settings kept out of the profile like the caches; 18 deliberate breakages of the new safeguards, each caught |
+| On screen | the packaged picker checked at its default and minimum size, the achievement window at its default size; this found tooltips cut off at 420 units, and focus lost after unhiding the last game from the status bar's button, both fixed with a test that failed first |
+
 ## Completed for 9.0.0
 | Area | Result |
 |---|---|

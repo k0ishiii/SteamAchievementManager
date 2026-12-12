@@ -7,7 +7,7 @@ SAM.API  <-  SAM.Core  <-  SAM.UI  <-  SAM.Picker, SAM.Game        SAM.Tests -> 
 | Project | Responsibility | Must not |
 |---|---|---|
 | `SAM.API` | `steamclient.dll` loading, vtable wrappers (`Wrappers/`, `Interfaces/`), callback pump (`Client`) | contain policy |
-| `SAM.Core` | view models (`ViewModels/`), Steam services behind `ISteamStatsService` / `ISteamLibraryService`, schema and key-values parsing, disk/asset cache, HTTP downloads, snapshots, companion-executable resolution | reference WPF |
+| `SAM.Core` | view models (`ViewModels/`), Steam services behind `ISteamStatsService` / `ISteamLibraryService`, schema and key-values parsing, disk/asset cache, the list of hidden games (`Settings/`), HTTP downloads, snapshots, companion-executable resolution | reference WPF |
 | `SAM.UI` | dark theme (`Theme/Palette.xaml`, `Controls.xaml`, `Icons.xaml`), `ThemedWindow` (dark frame, fit to the work area), controls (`VirtualizingWrapPanel`, `ToolbarPanel`, `CachedImage`, `NotificationBanner`, `ActiveAccountBadge`), image decoding cache, crash guard | hold app state |
 | `SAM.Picker` | game list window; launches `SAM.Game.exe <appId>` | talk to stats |
 | `SAM.Game` | one game's achievements and statistics, one window per game (`GameInstanceGuard`); started with no argument it hands over to the picker | outlive its pipe |
@@ -21,8 +21,13 @@ folder.
   thread pool. Off-thread work: file I/O, downloads, image decoding, schema parsing.
 - **Callbacks.** A `DispatcherTimer` (100 ms, `Input` priority) calls `RunCallbacks`; subscriber exceptions are
   isolated and reported through `CrashGuard`.
+- **Picker start.** The games the last complete check found for the signed-in account (`OwnedGameCache`) are
+  confirmed again with Steam and listed first, while the game list is read off-thread; the whole list is then
+  checked for games bought since. The account's list is saved only after a check that ran to the end while Steam
+  was connected. Hidden games are left out of the view, not out of the check.
 - **Store pipeline.** Edits are staged in view models and sent only by Store; acceptance happens on Steam's
-  verdict. See `STEAM_INTEGRATION.md`.
+  verdict, and each changed achievement shows where its change stands (`AchievementChangeState`). See
+  `STEAM_INTEGRATION.md`.
 - **Disposal.** Services refuse outbound calls once disposed; `App.OnExit` disposes the service, then the client.
 
 ## Data and files
@@ -31,7 +36,14 @@ folder.
   `SteamFriends017`, `SteamUtils005`); no Steam file is read for them, nothing is downloaded, and the avatar is
   held in memory only (`STEAM_INTEGRATION.md`, "Account identity").
 - Cache: `%AppData%\SAM\Cache\<category>\<shard>\<sha256>.bin` (fallback beside the executable), atomic writes,
-  90-day prune; categories `logos`, `achievements`, `lists`.
+  90-day prune; categories `logos`, `achievements`, `lists`. `lists` holds the game list and, per account, the App
+  IDs and types of the games Steam confirmed it owns (`OwnedGameCache`: a line-based text format read strictly,
+  keyed by a hash of the SteamID64; a file that does not parse is ignored and replaced after the next full check).
+- Settings: `%AppData%\SAM\Settings\hidden-games.json` (fallback beside the executable),
+  `{"version":1,"hiddenAppIds":[...]}`, at most 1 MB and 100,000 ids, written atomically (`HiddenGameList`). A
+  file that does not parse is moved aside to `hidden-games.json.unreadable` (or `-2`, `-3`, ...) before the next
+  save, never written over; one that cannot be opened is left alone, and read again and merged before the next
+  save, which is refused while it still cannot be opened.
 - Network: one shared `HttpClient`; 32 MB cap and an idle timeout per download; game list from `gib.me/sam`, read
   in one forward pass with DTDs refused (`GameCatalog`).
 - Snapshots: JSON or CSV, written on request; imports are staged, never stored directly.
@@ -49,7 +61,8 @@ folder.
 
 ## UI conventions
 - Colours, sizes and styles come only from `SAM.UI/Theme`; text colours keep 4.5:1 contrast on every background.
-- States must be visible without colour alone (labels such as PENDING, PROTECTED, HIDDEN).
+- States must be visible without colour alone (labels such as NOT STORED, STORING…, STORE FAILED,
+  UNCONFIRMED, PROTECTED, HIDDEN).
 - Confirmations close themselves; errors and warnings stay until dismissed. No modal dialog for a transient result.
 - Every interactive element has an accessible name (`AccessibleNameTests`); documented shortcuts must exist
   (`KeyboardShortcutTests`).

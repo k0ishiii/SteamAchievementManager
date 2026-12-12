@@ -34,11 +34,14 @@ name, avatar reads and the account callbacks),
 `FakeDialogService`, and `CultureScope` for locale-sensitive tests. Nothing in the suite reaches Steam or the
 network, or changes anything in the user's SAM folder.
 
-## Cache folder
+## Cache and settings folders
 `SAM.Tests/TestCacheRoot.cs` runs before any test and points every cache at a folder of the run's own,
-`%TEMP%\SAM.Tests\Cache-<process>-<id>`, removed when the test process exits; a folder left by a killed run
-is removed by a run a day later. No test writes, deletes or prunes anything in `%AppData%\SAM`: its fingerprint is
-the same after a full run. `CacheIsolationTests` checks the redirect, compares that fingerprint before and after
+`%TEMP%\SAM.Tests\Cache-<process>-<id>`, and SAM's settings (the list of hidden games) at its `Settings`
+subfolder; the folder is removed when the test process exits, and a folder left by a killed run is removed by a
+run a day later. No test writes, deletes or prunes anything in `%AppData%\SAM`: its fingerprint is
+the same after a full run. A SAM running at the same time changes that folder too, so close SAM while the
+tests run; `CacheIsolationTests` then says what changed (which of SAM's folders, file or folder, size and
+time), never a name. A watcher on the folder recorded no change at all during three full runs (9.1.0). `CacheIsolationTests` checks the redirect, compares that fingerprint before and after
 using every kind of cache, and checks how the application chooses its own folder.
 A test that needs a cache of its own uses `TemporaryCacheCategory`, which removes its folder when disposed.
 
@@ -89,6 +92,11 @@ There is no mutation tool for this x86 WPF solution (Stryker.NET was evaluated a
 4. Build and run again: they must pass.
 
 Tests that read repository files at run time (`ReleaseMetadataTests`) need no rebuild between steps.
+
+For 9.1.0 a script did this for 18 safeguards at once (hidden list saved, a damaged or locked list never
+written over, each change state, known games first, the early requests and pump, the Delete key and the card
+menu): each mutant failed at least one test, and every file was restored byte for byte, checked against SHA-256
+hashes taken before the run.
 
 ## Strict analyzer pass
 The normal build runs .NET's default analyzers and has no warnings. Before a release, and after a change to native

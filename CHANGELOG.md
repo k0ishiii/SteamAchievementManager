@@ -7,6 +7,75 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-12
+
+### Highlights
+
+- The picker lists your games as soon as its window opens: after 0.75 s instead of 2.33 s on the test machine.
+- The achievement window shows achievements sooner, and their rarity after 0.77 s instead of 1.50 s.
+- Hide the games you do not want to see in the picker, and bring them back from *Hidden games*. Steam is not
+  changed.
+- *PENDING* is gone: each changed achievement says whether it is not stored yet, being stored, refused by Steam
+  or unconfirmed.
+- Rarity reads as the share of players who unlocked an achievement, for example "35.4% of players".
+- A new guide, [SECURITY-TESTING.md](https://github.com/k0ishiii/SteamAchievementManager/blob/master/docs/SECURITY-TESTING.md),
+  shows how to check SAM's safety yourself.
+
+### Added
+
+- **Hide a game from the picker.** Right-click it and choose *Hide from Picker*, or select it and press
+  <kbd>Delete</kbd>. It leaves the list at once, and *Undo* in the banner brings it back. *Hidden games*, in the
+  status bar and the right-click menu, lists every hidden game with *Unhide* beside each, and *Unhide all*.
+  Hidden games stay hidden when SAM restarts; adding one by its App ID says that it is hidden and where to show it
+  again. Hiding changes nothing in Steam: SAM keeps the App IDs in `%AppData%\SAM\Settings\hidden-games.json`.
+- **A list of hidden games SAM cannot read is never lost.** If the file is damaged, SAM shows every game, says
+  so, and keeps the old file as `hidden-games.json.unreadable` when you next hide a game. If another program holds
+  it open, SAM leaves it alone and reads it again before saving, keeping every game it lists.
+- `docs/SECURITY-TESTING.md`: what SAM protects, checks anyone can do without programming, what the automated
+  tests and GitHub's checks cover, and what is not covered.
+
+### Changed
+
+- **PENDING is replaced by the state of the change.** A changed achievement says *NOT STORED* (changed in SAM,
+  nothing sent to Steam yet), *STORING…* (sent, waiting for Steam to confirm), *STORE FAILED* (Steam refused
+  the store, so the change is still not stored) or *UNCONFIRMED* (sent, but Steam never confirmed it, so it may or
+  may not have been stored). The badge's tooltip says what the state means and what to do. The footer counts
+  changes "not stored" instead of "pending", and the store buttons' tooltips and the message for a store Steam
+  rejects use the same words.
+- **Rarity says what it measures.** "Unlocked by: 35.4%" is now "35.4% of players", and its tooltip explains that
+  it is the share of the game's players who unlocked the achievement, from Steam's global statistics, and not
+  your own progress.
+
+### Improved
+
+- **The picker lists your games without waiting for the whole game list.** SAM now remembers, for each Steam
+  account, the games Steam confirmed it owns. At the next start it asks Steam to confirm each of them again and
+  lists them at once, then checks the full list of about 98,000 games in the background and adds any game bought
+  since. Against 9.0.0 on the same machine, 10 alternating starts each (medians): the list appears 0.75 s after
+  the start instead of 2.33 s (90th percentile 0.77 s against 2.66 s, worst 0.78 s against 2.95 s), with the
+  same 131 games the full check ends with. The full check ends at 2.40 s instead of 2.33 s, the window answers
+  within 38 ms while it runs, and memory is unchanged: 116 MB of working set three seconds later. The first start
+  for an account still waits for the full check.
+- **The achievement window asks Steam sooner.** It requests the achievements and their global percentages before
+  its window is built, handles Steam's answer as soon as the window exists, and shows rarity as soon as Steam has
+  it instead of looking again a moment later. Against 9.0.0 on the same machine, 10 alternating starts each
+  opening Spacewar (medians): the achievements are ready 0.70 s after the start instead of 0.98 s, and the
+  window's first frame, which comes about 50 ms later than before, already shows them; rarity is shown after
+  0.77 s instead of 1.50 s (worst 0.92 s against 3.12 s). Both were sooner in every start, with the same
+  allocations and 2 MB less working set.
+
+### Fixed
+
+- Tooltips longer than about 400 pixels were cut off at their right edge, among them those of *Manage
+  achievements* and *Store gradually*. They now wrap onto further lines.
+
+### Privacy
+
+- Two new files stay on your computer: for each Steam account, the App IDs and types of the games Steam
+  confirmed it owns (in `%AppData%\SAM\Cache\lists`, under a name derived from the account rather than
+  containing it), and the App IDs you hid (`%AppData%\SAM\Settings\hidden-games.json`). Deleting the first
+  is safe; deleting the second shows every hidden game again.
+
 ### Internal / Engineering
 
 - The repository is public. Its history was rewritten first, to remove personal information, and the download
@@ -26,6 +95,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its own under `%TEMP%\SAM.Tests`, removed when the run ends. The caching tests used to write and delete
   folders in `%AppData%\SAM\Cache`, and every test that opened a picker or manager window scheduled a prune of
   the real logo and icon caches.
+- The test run also keeps SAM's settings in a folder of its own, and `CacheIsolationTests` checks that a run
+  leaves the user's own lists of hidden and owned games untouched.
+- New tests cover the list of hidden games (damaged, too large, locked by another program, unwritable, saved by
+  many callers at once), the list of owned games, the picker's start from known games, every state a changed
+  achievement goes through in a store, and the manager's early requests to Steam. Each new safeguard was broken
+  on purpose to check that a test fails: 18 such changes, all caught.
 
 ## [9.0.0] - 2026-12-09
 
@@ -486,7 +561,8 @@ changed.
 7.0.0 to 7.2.4 (August 2026) rewrote the upstream WinForms application in WPF on .NET 8. They are no longer
 published.
 
-[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v9.0.0...HEAD
+[Unreleased]: https://github.com/k0ishiii/SteamAchievementManager/compare/v9.1.0...HEAD
+[9.1.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v9.0.0...v9.1.0
 [9.0.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.3.0...v9.0.0
 [8.3.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/k0ishiii/SteamAchievementManager/compare/v8.1.0...v8.2.0

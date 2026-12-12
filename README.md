@@ -46,7 +46,7 @@ SAM stops writing until it is started again.
 
 ## Download
 
-1. Download `SteamAchievementManager-9.0.0-win-x86.zip` and its `.sha256` file from the
+1. Download `SteamAchievementManager-9.1.0-win-x86.zip` and its `.sha256` file from the
    [latest release](https://github.com/k0ishiii/SteamAchievementManager/releases/latest).
 2. Extract the whole archive into a folder of its own, outside the Steam folder; SAM refuses to run from Steam's
    folder. Keep `SAM.Picker.exe` and `SAM.Game.exe` together.
@@ -56,7 +56,7 @@ SAM stops writing until it is started again.
 To check the download, compare the output of this command with the first field of the `.sha256` file:
 
 ```powershell
-(Get-FileHash .\SteamAchievementManager-9.0.0-win-x86.zip -Algorithm SHA256).Hash
+(Get-FileHash .\SteamAchievementManager-9.1.0-win-x86.zip -Algorithm SHA256).Hash
 ```
 
 There is no installer and nothing goes into the registry. The game list, game artwork and, for each account,

@@ -13,9 +13,9 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>9.0.0</Version>
-    <AssemblyVersion>9.0.0.0</AssemblyVersion>
-    <FileVersion>9.0.0.0</FileVersion>
+    <Version>9.1.0</Version>
+    <AssemblyVersion>9.1.0.0</AssemblyVersion>
+    <FileVersion>9.1.0.0</FileVersion>
     <!-- No "+<commit>" suffix on the product version. release.ps1 builds and verifies the
          package before it makes the release commit, so the hash the SDK would append is always
          the commit before the release: a provenance claim about code the binaries were not

@@ -124,10 +124,13 @@ Maintainers also run `gitleaks` over the repository before each commit and relea
 
 ## 6. What success looks like
 
-- The tests end with `Failed: 0`. Nine `SteamReal` tests show as skipped unless you opt in (section 7).
+- The test run ends with a line like `Passed!  - Failed: 0, Passed: 796, Skipped: 0, Total: 796` (9.1.0; the
+  numbers are padded with spaces). The filter leaves out the nine `SteamReal` tests, which use the real Steam
+  client and run only when you ask for them (section 7).
 - The vulnerability check prints no vulnerable package.
 - `release.ps1 -PackageOnly` ends with its checksum and no error.
-- Your own `%AppData%\SAM` is unchanged by a test run: `CacheIsolationTests` checks this and fails otherwise.
+- Your own `%AppData%\SAM` is unchanged by a test run: `CacheIsolationTests` checks this and fails otherwise, so
+  close SAM before you start the tests.
 
 ## 7. Real Steam, in a controlled way
 
@@ -174,5 +177,5 @@ Report a security problem privately, through GitHub's
 [private vulnerability reporting](https://github.com/k0ishiii/SteamAchievementManager/security/advisories/new),
 as [SECURITY.md](../SECURITY.md) explains; anything else in the
 [issue tracker](https://github.com/k0ishiii/SteamAchievementManager/issues). Say which version you used (the ZIP's
-name, or *Properties*, *Details* of `SAM.Picker.exe`), what you did and what you saw. Never include passwords, Steam login files, tokens or
-screenshots that show your SteamID64.
+name, or *Properties*, *Details* of `SAM.Picker.exe`), what you did and what you saw. Never include passwords,
+Steam login files, tokens or screenshots that show your SteamID64.

@@ -100,26 +100,32 @@
                                    TextTrimming="CharacterEllipsis" />
 
                         <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <!-- Staged and not yet stored. The border says so too, but only in
-                                 colour; this says it in words, and the tooltip says which way. -->
+                            <!-- Where a change stands on its way to Steam: not stored, storing, refused, or
+                                 sent without an answer. The border says a change is staged, but only in
+                                 colour; this says it in words, and the tooltip says what it means. Nothing
+                                 here reads as stored until Steam has confirmed it. -->
                             <Border Background="{StaticResource Brush.Bg.Overlay}"
                                     CornerRadius="3"
                                     Margin="0,0,5,0"
                                     Padding="5,1"
-                                    Visibility="{Binding IsModified, Converter={StaticResource BoolToVisible}}">
-                                <Border.Style>
-                                    <Style TargetType="{x:Type Border}">
-                                        <Setter Property="ToolTip" Value="Will be locked when you store your changes" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsUnlocked}" Value="True">
-                                                <Setter Property="ToolTip" Value="Will be unlocked when you store your changes" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Style="{StaticResource Text.Label}"
-                                           Text="PENDING"
-                                           Foreground="{StaticResource Brush.Warning}" />
+                                    ToolTip="{Binding ChangeStateDescription}"
+                                    AutomationProperties.Name="{Binding ChangeStateDescription, TargetNullValue=''}"
+                                    Visibility="{Binding ChangeStateText, Converter={StaticResource HasValue}}">
+                                <TextBlock Text="{Binding ChangeStateText}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Text.Label}">
+                                            <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ChangeState}" Value="{x:Static vm:AchievementChangeState.Storing}">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ChangeState}" Value="{x:Static vm:AchievementChangeState.StoreFailed}">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Border>
 
                             <TextBlock Style="{StaticResource Text.Mono}"
@@ -157,7 +163,7 @@
                                     Margin="5,0,0,0"
                                     Padding="5,1"
                                     Visibility="{Binding RarityText, Converter={StaticResource HasValue}}"
-                                    ToolTip="Percentage of owners who have unlocked this achievement, per Steam's global stats">
+                                    ToolTip="The share of this game's players who have unlocked it, from Steam's global statistics. It is not your own progress: the tick box shows that.">
                                 <Border.Style>
                                     <Style TargetType="{x:Type Border}">
                                         <Setter Property="Background" Value="{StaticResource Brush.Bg.Overlay}" />
@@ -835,7 +841,8 @@
                     <TextBlock Style="{StaticResource Text.Caption}"
                                Margin="7,0,0,0"
                                Foreground="{StaticResource Brush.Warning}"
-                               Text="{Binding ModifiedCount, StringFormat={}{0} pending}" />
+                               Text="{Binding ModifiedCount, StringFormat={}{0} not stored}"
+                               ToolTip="Changes made here that Steam has not yet confirmed. Nothing changes in Steam until you store them." />
                 </StackPanel>
 
                 <StackPanel Grid.Column="3"
@@ -851,7 +858,7 @@
                             Style="{StaticResource Button.Ghost}"
                             Command="{Binding QueuedStoreCommand}"
                             AutomationProperties.Name="Store gradually"
-                            ToolTip="Store pending achievements one at a time, so a large batch can be watched or stopped partway through">
+                            ToolTip="Store the changed achievements one at a time, so a large batch can be watched or stopped partway through">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource Icon.Stroked}" Data="{StaticResource Icon.Save}" />
                             <AccessText Margin="7,0,0,0" Text="Store _Gradually" />
@@ -861,7 +868,7 @@
                             Style="{StaticResource Button.Accent}"
                             Command="{Binding StoreCommand}"
                             AutomationProperties.Name="Store changes"
-                            ToolTip="Store every pending achievement and statistic to Steam">
+                            ToolTip="Store every changed achievement and statistic in Steam">
                         <StackPanel Orientation="Horizontal">
                             <Path Style="{StaticResource Icon.Stroked}"
                                   Data="{StaticResource Icon.Save}"

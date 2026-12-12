@@ -28,6 +28,27 @@ using static SAM.Core.InvariantShorthand;
 
 namespace SAM.Core.ViewModels
 {
+    /// <summary>Where an achievement's change stands on its way to Steam.</summary>
+    public enum AchievementChangeState
+    {
+        /// <summary>Nothing to store: what is shown is what Steam last confirmed.</summary>
+        None,
+
+        /// <summary>Changed here and not yet sent: nothing has changed in Steam.</summary>
+        NotStored,
+
+        /// <summary>Sent to Steam, which has not yet said whether it kept the change.</summary>
+        Storing,
+
+        /// <summary>Steam refused the store that carried this change, so it is still not stored.</summary>
+        StoreFailed,
+
+        /// <summary>
+        /// Sent, but Steam never answered, so whether it was kept is unknown until Steam is read again.
+        /// </summary>
+        Unconfirmed,
+    }
+
     /// <summary>
     /// One achievement, with the pending state the user is building up before a store.
     /// </summary>
@@ -46,6 +67,12 @@ namespace SAM.Core.ViewModels
         private bool _IsAchieved;
         private bool _IsUnlocked;
         private bool _SentState;
+
+        /// <summary>True from the moment a store carrying this achievement is sent until Steam's verdict on it.</summary>
+        private bool _IsStoring;
+
+        /// <summary>How the last store of this change ended when it did not end in a confirmation.</summary>
+        private AchievementChangeState _LastOutcome;
         private DateTime? _UnlockTime;
         private bool _ShowSecretDetails;
         private double? _RarityPercentage;
@@ -129,9 +156,15 @@ namespace SAM.Core.ViewModels
         public bool IsUltraRare => this._RarityPercentage.HasValue == true && this._RarityPercentage.Value < _UltraRareThreshold;
 
         /// <summary>A short "Rare: 1.4%" label for the badge, or null when rarity isn't known yet.</summary>
+        /// <summary>
+        /// The share of all the game's players who have unlocked it, from Steam's global statistics:
+        /// "35.4% of players". It says nothing about this account, which the tick box shows.
+        /// </summary>
         public string RarityText => this._RarityPercentage.HasValue == false
             ? null
-            : _($"{(this.IsUltraRare == true ? "Rare" : "Unlocked by")}: {this._RarityPercentage.Value:0.0}%");
+            : this.IsUltraRare == true
+                ? _($"Rare: {this._RarityPercentage.Value:0.0}% of players")
+                : _($"{this._RarityPercentage.Value:0.0}% of players");
 
         /// <summary>
         /// Steam marks some achievements as owner-only. They are shown, but refuse to change.
@@ -175,12 +208,62 @@ namespace SAM.Core.ViewModels
                 }
 
                 this._IsUnlocked = value;
+                this.ForgetLastOutcome();
                 this.Raise(nameof(this.IsUnlocked), nameof(this.IsModified));
+                this.RaiseChangeState();
                 this.Changed?.Invoke(this);
             }
         }
 
         public bool IsModified => this._IsUnlocked != this._IsAchieved;
+
+        /// <summary>
+        /// Where this achievement's change stands: not stored, on its way to Steam, refused, or sent
+        /// without an answer. Only a confirmation from Steam takes it back to <see cref="AchievementChangeState.None"/>.
+        /// </summary>
+        public AchievementChangeState ChangeState
+        {
+            get
+            {
+                if (this._IsStoring == true)
+                {
+                    return AchievementChangeState.Storing;
+                }
+
+                if (this.IsModified == false)
+                {
+                    return AchievementChangeState.None;
+                }
+
+                return this._LastOutcome == AchievementChangeState.None
+                    ? AchievementChangeState.NotStored
+                    : this._LastOutcome;
+            }
+        }
+
+        /// <summary>The card's badge for <see cref="ChangeState"/>, or <see langword="null"/> for none.</summary>
+        public string ChangeStateText => this.ChangeState switch
+        {
+            AchievementChangeState.NotStored => "NOT STORED",
+            AchievementChangeState.Storing => "STORING\u2026",
+            AchievementChangeState.StoreFailed => "STORE FAILED",
+            AchievementChangeState.Unconfirmed => "UNCONFIRMED",
+            _ => null,
+        };
+
+        /// <summary>What the badge means, in a sentence, for its tooltip and for screen readers.</summary>
+        public string ChangeStateDescription => this.ChangeState switch
+        {
+            AchievementChangeState.NotStored => this._IsUnlocked == true
+                ? "Will be unlocked in Steam when you press Store changes. Until then nothing has changed in Steam."
+                : "Will be locked in Steam when you press Store changes. Until then nothing has changed in Steam.",
+            AchievementChangeState.Storing => "Sent to Steam. Waiting for Steam to confirm that it kept the change.",
+            AchievementChangeState.StoreFailed =>
+                "Steam refused the last store, so this change is still not stored. Store changes tries again; Reload shows what Steam holds.",
+            AchievementChangeState.Unconfirmed =>
+                "Sent to Steam, but Steam never confirmed it, so it may or may not have been stored. Reload shows what Steam holds.",
+            _ => null,
+        };
 
         public DateTime? UnlockTime
         {
@@ -237,7 +320,9 @@ namespace SAM.Core.ViewModels
             }
 
             this._IsUnlocked = value;
+            this.ForgetLastOutcome();
             this.Raise(nameof(this.IsUnlocked), nameof(this.IsModified));
+            this.RaiseChangeState();
             return true;
         }
 
@@ -249,6 +334,37 @@ namespace SAM.Core.ViewModels
         {
             this._SentState = this._IsUnlocked;
             return steam.SetAchievement(this.Id, this._SentState);
+        }
+
+        /// <summary>A store carrying this achievement has been sent; its verdict is awaited.</summary>
+        internal void MarkStoring()
+        {
+            this._IsStoring = true;
+            this._LastOutcome = AchievementChangeState.None;
+            this.RaiseChangeState();
+        }
+
+        /// <summary>The store that was to carry this achievement never went out.</summary>
+        internal void MarkNotSent()
+        {
+            this._IsStoring = false;
+            this.RaiseChangeState();
+        }
+
+        /// <summary>Steam refused the store that carried this achievement.</summary>
+        internal void MarkStoreFailed()
+        {
+            this._IsStoring = false;
+            this._LastOutcome = AchievementChangeState.StoreFailed;
+            this.RaiseChangeState();
+        }
+
+        /// <summary>The store that carried this achievement was given up on before Steam answered.</summary>
+        internal void MarkUnconfirmed()
+        {
+            this._IsStoring = false;
+            this._LastOutcome = AchievementChangeState.Unconfirmed;
+            this.RaiseChangeState();
         }
 
         /// <summary>
@@ -273,6 +389,8 @@ namespace SAM.Core.ViewModels
         /// </remarks>
         internal void AcceptStored(DateTime? storedAt)
         {
+            this._IsStoring = false;
+            this._LastOutcome = AchievementChangeState.None;
             this.IsAchieved = this._SentState;
             this.UnlockTime = this._SentState == true ? storedAt : null;
             this.Raise(
@@ -281,6 +399,7 @@ namespace SAM.Core.ViewModels
                 nameof(this.DisplayDescription),
                 nameof(this.IconIdentity),
                 nameof(this.IconUri));
+            this.RaiseChangeState();
         }
 
         /// <summary>
@@ -317,6 +436,13 @@ namespace SAM.Core.ViewModels
                 this._IsUnlocked = isAchieved;
             }
 
+            // A fresh read settles what an unanswered store left unknown: the box now either matches
+            // Steam or is simply not stored. A refusal stays shown until the user acts on it.
+            if (this._LastOutcome == AchievementChangeState.Unconfirmed)
+            {
+                this._LastOutcome = AchievementChangeState.None;
+            }
+
             this.Raise(
                 nameof(this.Name),
                 nameof(this.Description),
@@ -329,6 +455,7 @@ namespace SAM.Core.ViewModels
                 nameof(this.IsModified),
                 nameof(this.IconIdentity),
                 nameof(this.IconUri));
+            this.RaiseChangeState();
         }
 
         /// <summary>
@@ -362,7 +489,26 @@ namespace SAM.Core.ViewModels
             }
 
             this._IsUnlocked = this._IsAchieved;
+            this.ForgetLastOutcome();
             this.Raise(nameof(this.IsUnlocked), nameof(this.IsModified));
+            this.RaiseChangeState();
+        }
+
+        /// <summary>
+        /// A new choice is a new change: what became of the last store no longer describes it. A store
+        /// still on its way keeps its state until Steam answers.
+        /// </summary>
+        private void ForgetLastOutcome()
+        {
+            if (this._IsStoring == false)
+            {
+                this._LastOutcome = AchievementChangeState.None;
+            }
+        }
+
+        private void RaiseChangeState()
+        {
+            this.Raise(nameof(this.ChangeState), nameof(this.ChangeStateText), nameof(this.ChangeStateDescription));
         }
 
         public bool Matches(string search)

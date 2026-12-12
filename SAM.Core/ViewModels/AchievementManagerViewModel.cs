@@ -1392,12 +1392,22 @@ namespace SAM.Core.ViewModels
             // what it was confirming would be dropped as unsolicited.
             this._PendingStore = pending;
             this._StoreConfirmationsExpected++;
+            foreach (var achievement in pending.Achievements)
+            {
+                achievement.MarkStoring();
+            }
+
             this.RaiseBusyState();
 
             if (this._Steam.StoreStats() == false)
             {
                 this._StoreConfirmationsExpected--;
                 this._PendingStore = null;
+                foreach (var achievement in pending.Achievements)
+                {
+                    achievement.MarkNotSent();
+                }
+
                 this.RaiseBusyState();
                 return false;
             }
@@ -1461,6 +1471,15 @@ namespace SAM.Core.ViewModels
             var pending = this._PendingStore;
             this._PendingStore = null;
             this._StoreConfirmationsExpected = 0;
+            if (pending != null)
+            {
+                // Sent and never answered: whether Steam kept it is unknown until Steam is read again.
+                foreach (var achievement in pending.Achievements)
+                {
+                    achievement.MarkUnconfirmed();
+                }
+            }
+
             pending?.Settle(null);
             return pending != null;
         }
@@ -1534,6 +1553,14 @@ namespace SAM.Core.ViewModels
 
                     this.RaiseTotals();
                 }
+                else
+                {
+                    // One verdict covers the whole store, so every achievement it carried was refused.
+                    foreach (var achievement in pending.Achievements)
+                    {
+                        achievement.MarkStoreFailed();
+                    }
+                }
 
                 this.RaiseBusyState();
             }
@@ -1595,7 +1622,7 @@ namespace SAM.Core.ViewModels
         {
             this.ErrorRaised?.Invoke(result == _ResultInvalidParameter
                 ? "Steam rejected the store: one or more values broke a limit set by the game, or " +
-                  "were out of date. Steam has restored its own values; your changes are still pending."
+                  "were out of date. Steam has restored its own values; your changes are still not stored."
                 : "Steam did not confirm the store, so the changes may not have been saved. Reloading.");
 
             this.BeginLoad();

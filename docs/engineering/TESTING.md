@@ -38,11 +38,15 @@ network, or changes anything in the user's SAM folder.
 `SAM.Tests/TestCacheRoot.cs` runs before any test and points every cache at a folder of the run's own,
 `%TEMP%\SAM.Tests\Cache-<process>-<id>`, and SAM's settings (the list of hidden games) at its `Settings`
 subfolder; the folder is removed when the test process exits, and a folder left by a killed run is removed by a
-run a day later. No test writes, deletes or prunes anything in `%AppData%\SAM`: its fingerprint is
-the same after a full run. A SAM running at the same time changes that folder too, so close SAM while the
-tests run; `CacheIsolationTests` then says what changed (which of SAM's folders, file or folder, size and
-time), never a name. A watcher on the folder recorded no change at all during three full runs (9.1.0). `CacheIsolationTests` checks the redirect, compares that fingerprint before and after
-using every kind of cache, and checks how the application chooses its own folder.
+run a day later. No test writes, deletes or prunes anything in `%AppData%\SAM`: its listing (every file and
+folder, with sizes and times) is the same after a full run. A SAM running at the same time changes that folder
+too, so close SAM while the tests run; `CacheIsolationTests` then says what changed (which of SAM's folders, file
+or folder, size and time), never a name. A watcher on the folder recorded no change at all during three full runs
+(9.1.0). `CacheIsolationTests` checks the redirect, compares that listing before and after using every kind of
+cache, and checks how the application chooses its own folder. It reads each size and time from the entry itself:
+a folder's listing holds copies that NTFS brings up to date only once something opens the entry, so after SAM had
+written its cache the walk before the test could read an old time and the walk after it the true one, a change
+nobody made (found and fixed after 9.1.0).
 A test that needs a cache of its own uses `TemporaryCacheCategory`, which removes its folder when disposed.
 
 ## Real Steam tests (opt-in)

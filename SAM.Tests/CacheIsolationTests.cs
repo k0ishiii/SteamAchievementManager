@@ -326,10 +326,6 @@ namespace SAM.Tests
         }
 
         /// <summary>
-        /// Every folder and file under the user's real SAM folder, with its size and last write
-        /// time, hashed: names never leave this method.
-        /// </summary>
-        /// <summary>
         /// Every entry of the user's SAM folder with its size and last write, sorted; the folder's own
         /// last write changes whenever anything is created or deleted in it.
         /// </summary>
@@ -343,6 +339,16 @@ namespace SAM.Tests
             List<string> lines = new() { "." + "|" + Directory.GetLastWriteTimeUtc(_UsersSamFolder).Ticks };
             foreach (var entry in new DirectoryInfo(_UsersSamFolder).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
             {
+                // A folder's listing keeps copies of each entry's size and time, and NTFS brings a copy up to date
+                // only once something opens that entry. After SAM writes its cache the copy for the cache folder
+                // can lag behind, and this walk opens that folder: the walk before the test would read the old
+                // copy and the walk after it the true time, a change nobody made. So each entry is asked itself.
+                entry.Refresh();
+                if (entry.Exists == false)
+                {
+                    continue;
+                }
+
                 var length = entry is FileInfo file ? file.Length : -1;
                 lines.Add(Path.GetRelativePath(_UsersSamFolder, entry.FullName) + "|" + length + "|" + entry.LastWriteTimeUtc.Ticks);
             }
@@ -365,11 +371,17 @@ namespace SAM.Tests
                 }
 
                 var fields = line.Split('|');
+                var ticks = long.Parse(fields[^1], System.Globalization.CultureInfo.InvariantCulture);
+                var written = new DateTime(ticks, DateTimeKind.Utc);
+                if (fields[0] == ".")
+                {
+                    return $"the SAM folder itself, written {written:O}";
+                }
+
                 var segments = fields[0].Split(Path.DirectorySeparatorChar);
                 var where = segments.Length == 1 ? "the SAM folder" : segments[0];
-                var kind = fields.Length < 3 ? "folder" : fields[1] == "-1" ? "folder" : "file of " + fields[1] + " bytes";
-                var ticks = long.Parse(fields[^1], System.Globalization.CultureInfo.InvariantCulture);
-                return $"{kind} in {where}, written {new DateTime(ticks, DateTimeKind.Utc):O}";
+                var kind = fields[1] == "-1" ? "folder" : "file of " + fields[1] + " bytes";
+                return $"{kind} in {where}, written {written:O}";
             }
 
             var gone = before.Except(after, StringComparer.Ordinal).Select(line => "before: " + Shape(line));

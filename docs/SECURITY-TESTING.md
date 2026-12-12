@@ -91,7 +91,7 @@ in its summary which mistake it exists to catch. The security-relevant ones:
 | DLL loading from SAM's folder | `NativeImportTests` |
 | Starting the other program through the current folder or `PATH` | `CompanionExecutableTests`, `GameProcessLauncherTests` |
 | Native layouts that do not match Steam's | `SteamInteropTests` |
-| Tests touching your real SAM folder | `CacheIsolationTests` (fingerprints `%AppData%\SAM` before and after) |
+| Tests touching your real SAM folder | `CacheIsolationTests` (compares `%AppData%\SAM` before and after) |
 
 ## 4. What runs on GitHub
 

@@ -3,11 +3,16 @@
 Single source of truth for where the project stands. Update it after every milestone; keep it short.
 
 ## Release
-- **Current release:** v9.0.0 (2026-12-09), the first on .NET 10. Tag `v9.0.0` (annotated) on
-  `2d0d0440a3a1e25b2d4d0f927b304e562d10165b`; `SteamAchievementManager-9.0.0-win-x86.zip`, 837,671 bytes, SHA-256
-  `f0f31b413d0111939c3cf3ae3880ff651ca1684b3aab34254eb692d6aff14ae8`. Downloaded again into an empty folder: the
-  hash matches the `.sha256` file and GitHub's digest, the 15 files are the ones checked before publishing, and
-  both programs start against the signed-in account and exit with code 0.
+- **Current release:** v9.1.0 (2026-12-12). Tag `v9.1.0` (annotated) on
+  `86b819b4c0053eb83ada83b8cef5ad5f8291e9e6`; `SteamAchievementManager-9.1.0-win-x86.zip`, 872,258 bytes, SHA-256
+  `ffbf23233355a7daa88c383125307edb6e33d5487b51f07963ffef276e55dfe7`. `release.ps1` checked and packaged that commit;
+  the archive was checked by hand (15 files, the same code as the package tried on screen) before it was tagged
+  and published. Downloaded again into an empty folder: the hash matches the `.sha256` file and GitHub's digest,
+  the archive is byte-identical to the one checked, and both programs start against the signed-in account and
+  exit with code 0.
+- **Previous release:** v9.0.0 (2026-12-09), the first on .NET 10, no longer supported (`SECURITY.md`). Tag
+  `v9.0.0` (annotated) on `2d0d0440a3a1e25b2d4d0f927b304e562d10165b`; `SteamAchievementManager-9.0.0-win-x86.zip`,
+  837,671 bytes, SHA-256 `f0f31b413d0111939c3cf3ae3880ff651ca1684b3aab34254eb692d6aff14ae8`, unchanged.
 - **Legacy releases:** 8.0.0 to 8.3.0 need .NET 8, out of support since 2026-11-10; their notes open with a
   legacy notice. v8.3.0 (2026-12-05), the last on .NET 8: tag `v8.3.0` (annotated) on
   `be1dbf14ec97bf1866640707ea9c557434718a9c`; `SteamAchievementManager-8.3.0-win-x86.zip`, 740,335 bytes, SHA-256
@@ -17,11 +22,11 @@ Single source of truth for where the project stands. Update it after every miles
 ## Repository
 - `k0ishiii/SteamAchievementManager`: public since 2026-12-10, not a fork, default branch `master`, zlib licence
   detected. It was recreated on 2026-12-10 with a history that begins at release 8.0.0 (DECISIONS 27), and holds
-  `master` and the five release tags.
+  `master` and the six release tags.
 - About: *A minimal Windows app for managing Steam achievements and statistics.*; topics `dotnet`, `steam`,
   `steam-achievements`, `windows`, `wpf`; no homepage; Wiki, Projects and Discussions off. The social preview is
   `docs/assets/social-preview.png`, set in the repository settings (GitHub has no API for it). Every release, 8.0.0
-  to 9.0.0, is titled `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`).
+  to 9.1.0, is titled `Steam Achievement Manager <v>` with the same short notes (`RELEASE_PROCESS.md`).
 - `.github` holds two files. `workflows/ci.yml` builds Debug and Release for x86, checks the packages for known
   vulnerabilities and runs the tests (SteamReal left out) on every pull request and push to `master`.
   `dependabot.yml` opens weekly NuGet and monthly Actions update pull requests, which that CI then checks.
@@ -44,6 +49,7 @@ to check the security features.
 | Store states | NOT STORED, STORING…, STORE FAILED and UNCONFIRMED replace PENDING; rarity reads as a share of players (DECISIONS 30) |
 | Security | `docs/SECURITY-TESTING.md`: protections, checks for users without programming, automated tests and CI, limits; both new files parsed strictly with size caps |
 | Tests | 805 (796 run by CI, 9 SteamReal); settings kept out of the profile like the caches; 18 deliberate breakages of the new safeguards, each caught |
+| Release | pull request 2, fast-forwarded onto `master` once its checks passed; tag and release above |
 | On screen | the packaged picker checked at its default and minimum size, the achievement window at its default size; this found tooltips cut off at 420 units, and focus lost after unhiding the last game from the status bar's button, both fixed with a test that failed first |
 
 ## Completed for 9.0.0
@@ -79,7 +85,7 @@ to check the security features.
 - Each window appears about 70 ms later than in 8.3.0. That is .NET 10's own cost: built from the same code, SAM
   opened its windows 77 ms sooner on .NET 8 (`CHANGELOG.md`, 9.0.0).
 - No `global.json`: a local build uses the newest SDK installed to target .NET 10 (11.0.101 built the 9.0.0
-  package); CI uses the newest x86 .NET 10 SDK (10.0.405 for 9.0.0). Both pass the full suite.
+  and 9.1.0 packages); CI uses the newest x86 .NET 10 SDK (10.0.405 for both). Both pass the full suite.
 
 ## Remaining technical work
 1. KI-6: look at both windows once at 150 % display scaling.

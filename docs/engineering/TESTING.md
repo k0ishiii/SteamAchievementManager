@@ -125,6 +125,12 @@ at the move to .NET 10, whose analyzers add CA1515 and CA2263 to the 536 of .NET
 - In the tests, mostly CA2000 (objects a test lets go), CA1307 (string comparisons without a
   `StringComparison`) and CA5394 (`Random` builds test documents, never anything secret); none of it ships.
 
+At 9.1.0 the pass reports 706 warnings and no errors, against 602 on the commit before it. By file, rule and
+message it adds 28 and removes none, all of the kinds above: in the new code delegate-typed events, explicit
+`ArgumentNullException` throws, a public dialog class, `IndexOf(char)` (ordinal anyway), a `SemaphoreSlim`
+that is never disposed, and a catch-all that turns a loader's synchronous throw into a failed task, which the
+picker reports like any other failure; the other 20 are in the new tests.
+
 CA5392 stays at zero: every P/Invoke loads its DLL from System32 only, and `NativeImportTests` checks it.
 
 ## Measuring start-up
